@@ -711,10 +711,10 @@ export function App() {
     const baseTop = Math.round(activeDoc.pageSetup.margins.top * 96 * scaleFactor);
     const baseBottom = Math.round(activeDoc.pageSetup.margins.bottom * 96 * scaleFactor);
 
-    const minBandH = Math.round(92 * scaleFactor);
+    const minBandH = Math.round(88 * scaleFactor);
     const maxBandH = Math.round(136 * scaleFactor);
     const computeBandH = (marginPx: number) =>
-      Math.max(minBandH, Math.min(maxBandH, Math.round(Math.max(marginPx * 0.96, minH * 0.082))));
+      Math.max(minBandH, Math.min(maxBandH, Math.round(Math.max(marginPx * 0.92, minH * 0.078))));
     const hBandH = computeBandH(baseTop);
     const fBandH = computeBandH(baseBottom);
 
@@ -2152,7 +2152,7 @@ export function App() {
     const isEdit = mode === 'editing' && !isWelcomeActive;
     return [
       { id: 'welcome', label: 'Open Welcome Start Page', category: 'View', keywords: 'home start welcome', run: headerActions.onOpenWelcomeTab },
-      { id: 'metrics', label: bottomPanelOpen ? 'Hide Metrics Panel' : 'Show Metrics Panel', category: 'View', keywords: 'metrics stats words paragraphs count panel', shortcut: 'Ctrl+J', run: headerActions.onToggleBottomPanel },
+      { id: 'metrics', label: bottomPanelOpen ? 'Sembunyikan Statistik Teks' : 'Tampilkan Statistik Teks', category: 'View', keywords: 'statistik metrics stats words paragraphs count panel', shortcut: 'Ctrl+J', run: headerActions.onToggleBottomPanel },
       { id: 'inspector', label: 'Toggle Page & Layout Inspector', category: 'View', keywords: 'inspector page setup margins sidebar', run: () => handleToggleRightPanel('inspector') },
       { id: 'find', label: 'Find text in document', category: 'Edit', keywords: 'search find text', shortcut: 'Ctrl+F', disabled: isWelcomeActive, run: () => headerActions.onOpenFindReplace(false) },
       { id: 'replace', label: 'Find and replace text', category: 'Edit', keywords: 'replace text', shortcut: 'Ctrl+H', disabled: !isEdit, run: () => headerActions.onOpenFindReplace(true) },
@@ -2497,7 +2497,6 @@ export function App() {
       const idleHeight = hasAnyVisible
         ? bandMinHeightPx
         : Math.max(24, (pos === 'header' ? padTop : padBottom) - 10);
-      const idleEdgeOffsetPx = Math.round(18 * scale);
 
       return (
         <div
@@ -2508,17 +2507,12 @@ export function App() {
           style={{
             paddingLeft: `${bandPadL}px`,
             paddingRight: `${bandPadR}px`,
-            ...(pos === 'header'
-              ? { paddingBottom: `${idleEdgeOffsetPx}px` }
-              : { paddingTop: `${idleEdgeOffsetPx}px` }),
             minHeight: `${idleHeight}px`,
             fontSize: `${bandFontPx}px`,
           }}
-          className={`flex w-full justify-between gap-3 ${
-            pos === 'header' ? 'items-end' : 'items-start'
-          } ${hasAnyVisible ? '' : 'no-print'} ${
-            isEditable ? 'pointer-events-auto cursor-text' : 'select-none'
-          }`}
+          className={`flex w-full items-center justify-between gap-3 ${
+            hasAnyVisible ? '' : 'no-print'
+          } ${isEditable ? 'pointer-events-auto cursor-text' : 'select-none'}`}
         >
           <span className="paper-band-input flex min-w-0 flex-1 items-center justify-start gap-1.5 text-left truncate">
             {renderSideText('left')}
@@ -2534,20 +2528,16 @@ export function App() {
     }
 
     const pageSurfaceBg = darkPaper ? '#1c1e24' : activeDoc.pageSetup.pageColor || '#FFFFFF';
-    const activeEdgeOffsetPx = Math.round(14 * scale);
 
     const inputRow = (
       <div
         style={{
           paddingLeft: `${bandPadL}px`,
           paddingRight: `${bandPadR}px`,
-          ...(pos === 'header'
-            ? { paddingBottom: `${activeEdgeOffsetPx}px` }
-            : { paddingTop: `${activeEdgeOffsetPx}px` }),
           minHeight: `${bandMinHeightPx}px`,
           backgroundColor: pageSurfaceBg,
         }}
-        className={`flex w-full gap-2 ${pos === 'header' ? 'items-end' : 'items-start'}`}
+        className="flex w-full items-center gap-2 py-2"
       >
         {numStr && numAlign === 'left' && (
           <span style={{ fontSize: `${bandFontPx}px` }} className="paper-band-input inline-flex h-7 shrink-0 items-center font-mono">

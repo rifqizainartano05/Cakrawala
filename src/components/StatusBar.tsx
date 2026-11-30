@@ -65,15 +65,15 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {modeText}
         </span>
 
-        {/* Metrics Summary */}
+        {/* Statistik Summary */}
         <button
           type="button"
           onClick={onToggleBottomPanel}
-          title="Toggle Metrics Panel (Ctrl+J)"
+          title="Buka Panel Statistik Teks (Ctrl+J)"
           className="flex h-full items-center gap-1.5 px-2.5 font-mono text-[10.5px] transition hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
         >
           <BarChart3 className="h-3 w-3 text-[var(--ide-accent)]" />
-          <span>Metrics</span>
+          <span>Statistik</span>
         </button>
 
         {!isWelcomeActive && (

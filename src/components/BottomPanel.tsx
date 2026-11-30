@@ -33,14 +33,14 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
         <div className="flex items-center gap-4 text-[11px] font-medium">
           <span className="relative flex h-[32px] items-center gap-1.5 border-b-2 border-[var(--ide-accent)] text-[var(--ide-text)]">
             <BarChart3 className="h-3 w-3" />
-            <span>METRICS</span>
+            <span>STATISTIK</span>
           </span>
         </div>
 
         <button
           type="button"
           onClick={onClose}
-          title="Tutup Metrics (Ctrl+J)"
+          title="Tutup Statistik (Ctrl+J)"
           className="rounded p-1 text-[var(--ide-text-muted)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
         >
           <X className="h-3.5 w-3.5" />
