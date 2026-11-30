@@ -543,6 +543,11 @@
   padding: 4px 8px;
 }
 
+.cakrawala-editor .ProseMirror table[data-borderless="true"] td:first-child,
+.cakrawala-editor .ProseMirror table[data-borderless="true"] th:first-child {
+  padding-left: 0;
+}
+
 .cakrawala-editor .ProseMirror th {
   font-weight: 600;
   text-align: left;

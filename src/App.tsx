@@ -2637,7 +2637,7 @@ export function App() {
       { id: 'import', label: 'Open / Import Document (.docx, .md, .html, .txt)', category: 'File', keywords: 'upload open import word docx', run: headerActions.onImportFile },
       { id: 'new-doc', label: 'New Blank Document', category: 'File', keywords: 'create new document', shortcut: 'Ctrl+Alt+N', run: headerActions.onNewBlank },
       { id: 'kop-builder', label: 'Templates: Buat Kop Surat (Bagian Atas)', category: 'Templates', keywords: 'kop surat letterhead logo upload', run: () => setBuilderModalMode('kop') },
-      { id: 'surat-builder', label: 'Templates: Buat Surat Resmi 1 Lembar (Kop s.d. Tanda Tangan)', category: 'Templates', keywords: 'surat lengkap full 1 lembar kop tanda tangan', run: () => setBuilderModalMode('surat') },
+      { id: 'surat-builder', label: 'Templates: Buat Surat', category: 'Templates', keywords: 'surat lengkap full kop tanda tangan', run: () => setBuilderModalMode('surat') },
       { id: 'sig-builder', label: 'Templates: Buat Tanda Tangan (Upload / Coret-coret)', category: 'Templates', keywords: 'tanda tangan signature draw upload', run: () => setBuilderModalMode('signature') },
       { id: 'make-copy', label: 'Make a Copy', category: 'File', keywords: 'duplicate copy', disabled: !canDownload || isWelcomeActive, run: headerActions.onMakeCopy },
       { id: 'print', label: 'Print Document', category: 'File', keywords: 'print pdf', disabled: !canDownload || isWelcomeActive, run: headerActions.onPrint },
@@ -4347,7 +4347,7 @@ export function App() {
 
           const actionLabel =
             placement === 'replace'
-              ? 'Surat 1 lembar'
+              ? 'Surat'
               : placement === 'top'
                 ? 'Kop surat'
                 : 'Tanda tangan';

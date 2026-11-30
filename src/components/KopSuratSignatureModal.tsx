@@ -507,12 +507,12 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
             content: [
               {
                 type: 'tableCell',
-                attrs: { colwidth: [90] },
+                attrs: { colwidth: [72] },
                 content: [{ type: 'paragraph', attrs: { spaceAfter: '1pt' }, content: [{ type: 'text', text: 'Nomor' }] }],
               },
               {
                 type: 'tableCell',
-                attrs: { colwidth: [430] },
+                attrs: { colwidth: [448] },
                 content: [{ type: 'paragraph', attrs: { spaceAfter: '1pt' }, content: [{ type: 'text', text: `: ${letterNumber.trim() || '001/SK/XI/2026'}` }] }],
               },
             ],
@@ -522,12 +522,12 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
             content: [
               {
                 type: 'tableCell',
-                attrs: { colwidth: [90] },
+                attrs: { colwidth: [72] },
                 content: [{ type: 'paragraph', attrs: { spaceAfter: '1pt' }, content: [{ type: 'text', text: 'Lampiran' }] }],
               },
               {
                 type: 'tableCell',
-                attrs: { colwidth: [430] },
+                attrs: { colwidth: [448] },
                 content: [{ type: 'paragraph', attrs: { spaceAfter: '1pt' }, content: [{ type: 'text', text: `: ${letterAttachment.trim() || '-'}` }] }],
               },
             ],
@@ -537,12 +537,12 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
             content: [
               {
                 type: 'tableCell',
-                attrs: { colwidth: [90] },
+                attrs: { colwidth: [72] },
                 content: [{ type: 'paragraph', attrs: { spaceAfter: '1pt' }, content: [{ type: 'text', text: 'Perihal' }] }],
               },
               {
                 type: 'tableCell',
-                attrs: { colwidth: [430] },
+                attrs: { colwidth: [448] },
                 content: [
                   {
                     type: 'paragraph',
@@ -605,7 +605,7 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
                 {mode === 'kop'
                   ? 'Buat Kop Surat (Bagian Atas)'
                   : mode === 'surat'
-                    ? 'Buat Surat Resmi Full 1 Lembar'
+                    ? 'Buat Surat'
                     : 'Buat Tanda Tangan (Upload / Coret-coret)'}
               </h2>
               <p className="text-[11px] text-[var(--ide-text-muted)]">
@@ -614,7 +614,7 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
                   : mode === 'kop'
                     ? 'Kop instansi resmi di bagian atas dokumen tanpa isi/perihal'
                     : mode === 'surat'
-                      ? 'Surat lengkap 1 halaman dari Kop Surat, Nomor/Perihal, Isi hingga Kolom Tanda Tangan'
+                      ? 'Surat resmi lengkap dari Kop Surat, Nomor/Perihal, Isi hingga Kolom Tanda Tangan'
                       : 'Gambar tanda tangan digital langsung atau upload file gambar PNG/JPG'}
               </p>
             </div>
@@ -756,7 +756,7 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
           {mode === 'surat' && (
             <div className="space-y-3 border-t border-[var(--ide-border)] pt-3">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ide-accent)]">
-                Kepala &amp; Isi Surat (1 Lembar)
+                Kepala &amp; Isi Surat
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
@@ -1067,7 +1067,7 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
               className="inline-flex items-center gap-1.5 rounded bg-[var(--ide-accent)] px-4 py-1.5 text-xs font-semibold text-white hover:brightness-110"
             >
               <Check className="h-3.5 w-3.5" />
-              <span>Sisipkan Surat 1 Lembar</span>
+              <span>Sisipkan Surat</span>
             </button>
           ) : (
             <button

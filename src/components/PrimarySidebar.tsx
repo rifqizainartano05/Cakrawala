@@ -491,7 +491,7 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
               className="flex w-full items-center gap-2 rounded-[4px] border border-transparent px-2 py-1.5 text-left text-[11.5px] text-[var(--ide-text-secondary)] transition hover:border-[var(--ide-border)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
             >
               <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--ide-accent)]" />
-              <span className="truncate font-medium text-[var(--ide-text)]">Buat Surat 1 Lembar</span>
+              <span className="truncate font-medium text-[var(--ide-text)]">Buat Surat</span>
             </button>
             <button
               type="button"

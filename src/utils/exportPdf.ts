@@ -401,7 +401,7 @@ async function convertPdfNodes(
             ? {
                 hLineWidth: () => 0,
                 vLineWidth: () => 0,
-                paddingLeft: () => 4,
+                paddingLeft: (i: number) => (i === 0 ? 0 : 4),
                 paddingRight: () => 4,
                 paddingTop: () => 3,
                 paddingBottom: () => 3,

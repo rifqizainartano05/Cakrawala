@@ -428,8 +428,8 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
   },
   {
     id: 'surat',
-    name: 'Surat Resmi (1 Lembar)',
-    description: 'Format surat resmi 1 lembar penuh dari kop surat tebal, perihal, hingga kolom tanda tangan.',
+    name: 'Surat',
+    description: 'Format surat resmi lengkap dengan kop surat tebal, perihal, hingga kolom tanda tangan.',
     category: 'General',
     docKind: 'document',
     title: 'Surat Resmi',

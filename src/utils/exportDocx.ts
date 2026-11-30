@@ -522,7 +522,7 @@ async function convertBlockNodes(
                 verticalAlign: vAlign,
                 shading: bg ? { type: ShadingType.CLEAR, fill: bg, color: 'auto' } : undefined,
                 margins: isBorderless
-                  ? { top: 40, bottom: 40, left: 60, right: 60 }
+                  ? { top: 40, bottom: 40, left: cIdx === 0 ? 0 : 60, right: 60 }
                   : { top: 80, bottom: 80, left: 100, right: 100 },
                 borders: cellBorderSpec,
                 children: cellParagraphs.length > 0 ? cellParagraphs : [new Paragraph('')],
