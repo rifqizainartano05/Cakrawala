@@ -711,10 +711,12 @@ export function App() {
     const baseTop = Math.round(activeDoc.pageSetup.margins.top * 96 * scaleFactor);
     const baseBottom = Math.round(activeDoc.pageSetup.margins.bottom * 96 * scaleFactor);
 
-    const minBandH = Math.round(96 * scaleFactor);
+    const minBandH = Math.round(92 * scaleFactor);
     const maxBandH = Math.round(136 * scaleFactor);
-    const hBandH = Math.max(minBandH, Math.min(maxBandH, Math.round(Math.max(baseTop * 0.96, minH * 0.085))));
-    const fBandH = Math.max(Math.round(84 * scaleFactor), Math.min(maxBandH, Math.round(Math.max(baseBottom * 0.94, minH * 0.08))));
+    const computeBandH = (marginPx: number) =>
+      Math.max(minBandH, Math.min(maxBandH, Math.round(Math.max(marginPx * 0.96, minH * 0.082))));
+    const hBandH = computeBandH(baseTop);
+    const fBandH = computeBandH(baseBottom);
 
     if (isPpt) {
       return {
@@ -725,17 +727,14 @@ export function App() {
       };
     }
 
-    const hf = activeDoc.headerFooter;
-    const hasFooterTxt = Boolean(resolveUnifiedBand(hf, 'footer', 1).text.trim());
-    const hasFooterNum = Boolean(hf.showPageNumbers && hf.pageNumberPosition === 'footer');
-    const hasPermanentFooter = hasFooterTxt || hasFooterNum || hf.showFooter;
-
-    // Anchor body text squarely behind the center of the Header strip (hBandH .. hBandH+40),
-    // keeping it comfortably below the top border when closed and cleanly covered when Header opens.
+    // Equal Header & Footer band heights; anchor body text behind the Header strip center (hBandH..hBandH+38)
+    // and keep Header/Footer margins symmetric so top/bottom spacing stays clean and balanced.
     const anchorBehindHeaderBar =
-      activeDoc.pageSetup.margins.top <= 0 ? 0 : hBandH + Math.round(14 * scaleFactor);
+      activeDoc.pageSetup.margins.top <= 0 ? 0 : hBandH + Math.round(12 * scaleFactor);
+    const anchorBehindFooterBar =
+      activeDoc.pageSetup.margins.bottom <= 0 ? 0 : fBandH + Math.round(12 * scaleFactor);
     const computedTop = Math.max(baseTop, anchorBehindHeaderBar);
-    const computedBottom = hasPermanentFooter ? Math.max(baseBottom, fBandH + 8) : baseBottom;
+    const computedBottom = Math.max(baseBottom, anchorBehindFooterBar);
 
     return {
       effectivePadTopPx: computedTop,
@@ -2498,6 +2497,7 @@ export function App() {
       const idleHeight = hasAnyVisible
         ? bandMinHeightPx
         : Math.max(24, (pos === 'header' ? padTop : padBottom) - 10);
+      const idleEdgeOffsetPx = Math.round(18 * scale);
 
       return (
         <div
@@ -2508,12 +2508,17 @@ export function App() {
           style={{
             paddingLeft: `${bandPadL}px`,
             paddingRight: `${bandPadR}px`,
+            ...(pos === 'header'
+              ? { paddingBottom: `${idleEdgeOffsetPx}px` }
+              : { paddingTop: `${idleEdgeOffsetPx}px` }),
             minHeight: `${idleHeight}px`,
             fontSize: `${bandFontPx}px`,
           }}
-          className={`flex w-full items-center justify-between gap-3 ${
-            hasAnyVisible ? '' : 'no-print'
-          } ${isEditable ? 'pointer-events-auto cursor-text' : 'select-none'}`}
+          className={`flex w-full justify-between gap-3 ${
+            pos === 'header' ? 'items-end' : 'items-start'
+          } ${hasAnyVisible ? '' : 'no-print'} ${
+            isEditable ? 'pointer-events-auto cursor-text' : 'select-none'
+          }`}
         >
           <span className="paper-band-input flex min-w-0 flex-1 items-center justify-start gap-1.5 text-left truncate">
             {renderSideText('left')}
@@ -2529,19 +2534,23 @@ export function App() {
     }
 
     const pageSurfaceBg = darkPaper ? '#1c1e24' : activeDoc.pageSetup.pageColor || '#FFFFFF';
+    const activeEdgeOffsetPx = Math.round(14 * scale);
 
     const inputRow = (
       <div
         style={{
           paddingLeft: `${bandPadL}px`,
           paddingRight: `${bandPadR}px`,
+          ...(pos === 'header'
+            ? { paddingBottom: `${activeEdgeOffsetPx}px` }
+            : { paddingTop: `${activeEdgeOffsetPx}px` }),
           minHeight: `${bandMinHeightPx}px`,
           backgroundColor: pageSurfaceBg,
         }}
-        className="flex w-full items-center gap-2 py-3"
+        className={`flex w-full gap-2 ${pos === 'header' ? 'items-end' : 'items-start'}`}
       >
         {numStr && numAlign === 'left' && (
-          <span style={{ fontSize: `${bandFontPx}px` }} className="paper-band-input shrink-0 font-mono">
+          <span style={{ fontSize: `${bandFontPx}px` }} className="paper-band-input inline-flex h-7 shrink-0 items-center font-mono">
             {numStr}
           </span>
         )}
@@ -2556,7 +2565,7 @@ export function App() {
           placeholder={pos === 'header' ? 'Ketik teks header…' : 'Ketik teks footer…'}
           onChange={(e) => updateHeaderFooterText(pos, e.target.value, pageNum)}
           style={{ fontSize: `${bandFontPx}px` }}
-          className={`paper-band-input h-9 w-full min-w-0 flex-1 border-0 bg-transparent px-1 outline-none placeholder:text-slate-400/80 ${
+          className={`paper-band-input h-7 w-full min-w-0 flex-1 border-0 bg-transparent px-1 outline-none placeholder:text-slate-400/80 ${
             bandAlign === 'left'
               ? 'text-left'
               : bandAlign === 'center'
@@ -2565,7 +2574,7 @@ export function App() {
           }`}
         />
         {numStr && numAlign !== 'left' && (
-          <span style={{ fontSize: `${bandFontPx}px` }} className="paper-band-input shrink-0 font-mono">
+          <span style={{ fontSize: `${bandFontPx}px` }} className="paper-band-input inline-flex h-7 shrink-0 items-center font-mono">
             {numStr}
           </span>
         )}
