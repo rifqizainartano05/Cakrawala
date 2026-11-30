@@ -33,6 +33,7 @@ import {
   PAGE_COLOR_OPTIONS,
   TEXT_COLOR_SWATCHES,
   ZOOM_LEVELS,
+  ensureGoogleFontLoaded,
 } from '../constants/editor';
 import type { EditorMode, PageSetup, PresentationMeta } from '../types/document';
 import { AnimatedTableGridPicker } from './AnimatedTableGridPicker';
@@ -661,6 +662,7 @@ export const PresentationToolbar: React.FC<PresentationToolbarProps> = ({
                     key={f.label}
                     type="button"
                     onClick={() => {
+                      ensureGoogleFontLoaded(f.label);
                       editor?.chain().focus().setFontFamily(f.value).run();
                       setOpenMenu(null);
                     }}

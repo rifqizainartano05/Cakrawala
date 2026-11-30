@@ -40,6 +40,7 @@ import {
   ORDERED_LIST_FORMAT_OPTIONS,
   TEXT_COLOR_SWATCHES,
   ZOOM_LEVELS,
+  ensureGoogleFontLoaded,
 } from '../constants/editor';
 import type { EditorMode, HeaderFooterAlignment } from '../types/document';
 
@@ -124,6 +125,7 @@ export const FormattingToolbar: React.FC<FormattingToolbarProps> = ({
   const [openPopover, setOpenPopover] = useState<PopoverKey>(null);
   const [customHex, setCustomHex] = useState('#111827');
   const [fontSearch, setFontSearch] = useState('');
+  const [customSizeInput, setCustomSizeInput] = useState('');
   const toolbarRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -444,47 +446,82 @@ export const FormattingToolbar: React.FC<FormattingToolbarProps> = ({
             <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
           </button>
           {openPopover === 'font' && (
-            <div className="absolute left-0 top-full z-50 mt-1 flex w-60 flex-col overflow-hidden rounded-md border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] shadow-2xl">
-              <div className="border-b border-[var(--ide-border)] p-1.5">
+            <div
+              data-testid="font-family-menu"
+              className="absolute left-0 top-full z-50 mt-1 flex w-64 flex-col overflow-hidden rounded-md border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] shadow-2xl"
+            >
+              <div className="border-b border-[var(--ide-border)] p-1.5 space-y-1">
+                <div className="flex items-center justify-between px-1 text-[10px] text-[var(--ide-text-muted)]">
+                  <span>Pilih Font</span>
+                  <span className="font-mono">{FONT_FAMILIES.length} font</span>
+                </div>
                 <input
                   autoFocus
                   type="text"
                   value={fontSearch}
                   onChange={(e) => setFontSearch(e.target.value)}
-                  placeholder="Cari font…"
+                  placeholder="Cari font atau ketik nama font…"
                   className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2.5 text-xs text-[var(--ide-text)] outline-none placeholder:text-[var(--ide-text-muted)] focus:border-[var(--ide-accent)]"
                 />
               </div>
               <div className="max-h-96 overflow-y-auto py-1">
-                {FONT_FAMILIES.filter(
-                  (f) =>
-                    !fontSearch.trim() ||
-                    f.label.toLowerCase().includes(fontSearch.trim().toLowerCase())
-                ).map((f) => {
-                  const isSelected = currentFontLabel === f.label;
-                  return (
-                    <button
-                      key={f.label}
-                      type="button"
-                      onClick={() => {
-                        editor.chain().focus().setFontFamily(f.value).run();
-                        setOpenPopover(null);
-                      }}
-                      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12.5px] transition-colors hover:bg-[var(--ide-bg-hover)] ${
-                        isSelected
-                          ? 'bg-[var(--ide-bg-active)] text-[var(--ide-accent)]'
-                          : 'text-[var(--ide-text)]'
-                      }`}
-                    >
-                      <span className="inline-flex w-3.5 shrink-0 items-center justify-center text-[var(--ide-accent)]">
-                        {isSelected && <Check className="h-3.5 w-3.5" />}
-                      </span>
-                      <span className="truncate" style={{ fontFamily: f.value }}>
-                        {f.label}
-                      </span>
-                    </button>
+                {(() => {
+                  const q = fontSearch.trim();
+                  const qLower = q.toLowerCase();
+                  const filtered = FONT_FAMILIES.filter(
+                    (f) => !q || f.label.toLowerCase().includes(qLower)
                   );
-                })}
+                  const hasExact =
+                    Boolean(q) &&
+                    FONT_FAMILIES.some((f) => f.label.toLowerCase() === qLower);
+                  return (
+                    <>
+                      {filtered.map((f) => {
+                        const isSelected = currentFontLabel === f.label;
+                        return (
+                          <button
+                            key={f.label}
+                            type="button"
+                            onClick={() => {
+                              ensureGoogleFontLoaded(f.label);
+                              editor.chain().focus().setFontFamily(f.value).run();
+                              setOpenPopover(null);
+                            }}
+                            className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12.5px] transition-colors hover:bg-[var(--ide-bg-hover)] ${
+                              isSelected
+                                ? 'bg-[var(--ide-bg-active)] text-[var(--ide-accent)]'
+                                : 'text-[var(--ide-text)]'
+                            }`}
+                          >
+                            <span className="inline-flex w-3.5 shrink-0 items-center justify-center text-[var(--ide-accent)]">
+                              {isSelected && <Check className="h-3.5 w-3.5" />}
+                            </span>
+                            <span className="flex-1 truncate" style={{ fontFamily: f.value }}>
+                              {f.label}
+                            </span>
+                            <span className="shrink-0 font-mono text-[9.5px] text-[var(--ide-text-muted)]">
+                              {f.category}
+                            </span>
+                          </button>
+                        );
+                      })}
+                      {q && !hasExact && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            ensureGoogleFontLoaded(q);
+                            const quoted = q.includes(' ') ? `"${q}"` : q;
+                            editor.chain().focus().setFontFamily(`${quoted}, sans-serif`).run();
+                            setOpenPopover(null);
+                          }}
+                          className="mt-1 flex w-full items-center gap-2 border-t border-[var(--ide-border)] px-3 py-1.5 text-left text-[12px] font-medium text-[var(--ide-accent)] hover:bg-[var(--ide-bg-hover)]"
+                        >
+                          <span>+ Pakai font &ldquo;{q}&rdquo;</span>
+                        </button>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             </div>
           )}
@@ -492,13 +529,13 @@ export const FormattingToolbar: React.FC<FormattingToolbarProps> = ({
 
         {divider}
 
-        {/* Font Size Stepper (- 11 +) */}
+        {/* Font Size Stepper (- 11 + up to 1000) */}
         <div className="relative flex items-center">
           <button
             type="button"
             disabled={!canEdit}
             onClick={() => {
-              const next = Math.max(8, currentFontSize - 1);
+              const next = Math.max(1, currentFontSize - 1);
               editor.chain().focus().setFontSize(`${next}pt`).run();
             }}
             title="Perkecil ukuran font"
@@ -508,10 +545,14 @@ export const FormattingToolbar: React.FC<FormattingToolbarProps> = ({
           </button>
           <button
             type="button"
+            data-testid="font-size-trigger"
             disabled={!canEdit}
-            onClick={() => toggle('size')}
-            title="Ukuran font"
-            className={`inline-flex h-[22px] w-7 items-center justify-center rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] text-[11px] font-medium ${
+            onClick={() => {
+              setCustomSizeInput(String(currentFontSize));
+              toggle('size');
+            }}
+            title="Ukuran font (1–1000)"
+            className={`inline-flex h-[22px] min-w-[32px] items-center justify-center rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-1 font-mono text-[11px] font-medium ${
               !canEdit
                 ? 'text-[var(--ide-text-muted)] opacity-40'
                 : 'text-[var(--ide-text)] hover:border-[var(--ide-border-strong)]'
@@ -523,7 +564,7 @@ export const FormattingToolbar: React.FC<FormattingToolbarProps> = ({
             type="button"
             disabled={!canEdit}
             onClick={() => {
-              const next = Math.min(72, currentFontSize + 1);
+              const next = Math.min(1000, currentFontSize + 1);
               editor.chain().focus().setFontSize(`${next}pt`).run();
             }}
             title="Perbesar ukuran font"
@@ -533,24 +574,54 @@ export const FormattingToolbar: React.FC<FormattingToolbarProps> = ({
           </button>
 
           {openPopover === 'size' && (
-            <div className="absolute left-2 top-full z-50 mt-1 max-h-60 w-20 overflow-y-auto rounded-md border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] py-1 shadow-xl">
-              {FONT_SIZES.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => {
-                    editor.chain().focus().setFontSize(`${s}pt`).run();
+            <div
+              data-testid="font-size-menu"
+              className="absolute left-0 top-full z-50 mt-1 flex w-28 flex-col overflow-hidden rounded-md border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] shadow-xl"
+            >
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const parsed = parseInt(customSizeInput, 10);
+                  if (Number.isFinite(parsed)) {
+                    const clamped = Math.max(1, Math.min(1000, parsed));
+                    editor.chain().focus().setFontSize(`${clamped}pt`).run();
                     setOpenPopover(null);
-                  }}
-                  className={`flex w-full items-center justify-between px-3 py-1 font-mono text-[11.5px] hover:bg-[var(--ide-bg-hover)] ${
-                    currentFontSize === s
-                      ? 'bg-[var(--ide-bg-active)] font-semibold text-[var(--ide-accent)]'
-                      : 'text-[var(--ide-text)]'
-                  }`}
-                >
-                  <span>{s}</span>
-                </button>
-              ))}
+                  }
+                }}
+                className="border-b border-[var(--ide-border)] p-1.5"
+              >
+                <input
+                  autoFocus
+                  type="number"
+                  min={1}
+                  max={1000}
+                  data-testid="font-size-custom-input"
+                  value={customSizeInput}
+                  onChange={(e) => setCustomSizeInput(e.target.value)}
+                  placeholder="1–1000"
+                  className="h-6 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 font-mono text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                />
+              </form>
+              <div className="max-h-64 overflow-y-auto py-1">
+                {FONT_SIZES.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    data-testid={`font-size-opt-${s}`}
+                    onClick={() => {
+                      editor.chain().focus().setFontSize(`${s}pt`).run();
+                      setOpenPopover(null);
+                    }}
+                    className={`flex w-full items-center justify-between px-3 py-1 font-mono text-[11.5px] hover:bg-[var(--ide-bg-hover)] ${
+                      currentFontSize === s
+                        ? 'bg-[var(--ide-bg-active)] font-semibold text-[var(--ide-accent)]'
+                        : 'text-[var(--ide-text)]'
+                    }`}
+                  >
+                    <span>{s}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>

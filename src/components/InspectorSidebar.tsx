@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Lock,
   MessageSquare,
@@ -13,9 +14,7 @@ import {
 import {
   MARGIN_PRESETS,
   PAGE_COLOR_OPTIONS,
-  PAGE_NUMBER_FORMAT_OPTIONS,
   PAPER_DIMENSIONS,
-  formatPageNumber,
   resolvePaperDimensions,
 } from '../constants/editor';
 import type {
@@ -23,7 +22,6 @@ import type {
   DocumentRecord,
   DocumentStats,
   EditorMode,
-  HeaderFooterConfig,
   MarginPreset,
   Orientation,
   PageSetup,
@@ -44,7 +42,6 @@ interface InspectorSidebarProps {
   userProfile: UserProfile;
   stats: DocumentStats;
   onUpdatePageSetup: (next: PageSetup) => void;
-  onUpdateHeaderFooter: (next: HeaderFooterConfig) => void;
   onOpenFullPageSetup: () => void;
   comments: DocumentComment[];
   activeCommentId: string | null;
@@ -69,8 +66,23 @@ interface InspectorSidebarProps {
   }) => void;
   onToggleTaskComplete: (taskId: string) => void;
   onDeleteTask: (taskId: string) => void;
-  capsLockOn?: boolean;
 }
+
+const InspectorSelect: React.FC<React.SelectHTMLAttributes<HTMLSelectElement>> = ({
+  className = '',
+  children,
+  ...rest
+}) => (
+  <div className="relative">
+    <select
+      {...rest}
+      className={`w-full appearance-none rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] pl-2 pr-8 outline-none focus:border-[var(--ide-accent)] disabled:opacity-50 ${className}`}
+    >
+      {children}
+    </select>
+    <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ide-text-muted)]" />
+  </div>
+);
 
 const INDONESIAN_MONTHS = [
   'Januari',
@@ -96,7 +108,6 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
   doc,
   stats,
   onUpdatePageSetup,
-  onUpdateHeaderFooter,
   onOpenFullPageSetup,
   comments,
   activeCommentId,
@@ -113,7 +124,6 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
   onToggleTaskComplete,
   onDeleteTask,
   userProfile,
-  capsLockOn = false,
 }) => {
   const [filter, setFilter] = useState<'open' | 'resolved' | 'all'>('open');
   const [newCommentText, setNewCommentText] = useState('');
@@ -183,7 +193,7 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
     return true;
   });
 
-  const { pageSetup, headerFooter } = doc;
+  const { pageSetup } = doc;
 
   const applyMarginPreset = (preset: MarginPreset) => {
     if (!canEdit || preset === 'custom') return;
@@ -271,9 +281,9 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                 </div>
               </div>
               <div className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-1.5">
-                <div className="text-[9.5px] text-[var(--ide-text-muted)]">KANVAS</div>
+                <div className="text-[9.5px] text-[var(--ide-text-muted)]">PARAGRAPHS</div>
                 <div className="mt-0.5 text-[13px] font-semibold text-[var(--ide-text)]">
-                  {pageSetup.pageless ? '∞' : `~${stats.estimatedPages}`}
+                  {stats.paragraphs.toLocaleString()}
                 </div>
               </div>
               <div className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-1.5">
@@ -291,7 +301,7 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
             </div>
           </div>
 
-          {/* Canvas & Paper Setup */}
+          {/* Paper & Page Geometry Setup (Kanvas/Pageless & Nomor Halaman removed cleanly) */}
           <div className="space-y-2.5 rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/50 p-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-semibold tracking-[0.06em] text-[var(--ide-text-muted)] uppercase">
@@ -307,183 +317,152 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-1 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5">
-              <button
-                type="button"
+            <div>
+              <label className="mb-1 block text-[10.5px] text-[var(--ide-text-secondary)]">
+                Paper Size
+              </label>
+              <InspectorSelect
                 disabled={!canEdit}
-                onClick={() => onUpdatePageSetup({ ...pageSetup, pageless: false })}
-                className={`rounded-[3px] py-1 text-[11px] font-medium transition ${
-                  !pageSetup.pageless
-                    ? 'bg-[var(--ide-bg-active)] text-[var(--ide-accent)]'
-                    : 'text-[var(--ide-text-muted)] hover:text-[var(--ide-text)]'
-                }`}
+                aria-label="Inspector paper size"
+                value={pageSetup.paperSize}
+                onChange={(e) => {
+                  const nextSize = e.target.value as PaperSize;
+                  if (nextSize === 'custom') {
+                    const resolved = resolvePaperDimensions(pageSetup);
+                    onUpdatePageSetup({
+                      ...pageSetup,
+                      paperSize: 'custom',
+                      customSize: pageSetup.customSize || {
+                        widthIn: resolved.widthIn,
+                        heightIn: resolved.heightIn,
+                        unit: 'in',
+                      },
+                    });
+                  } else {
+                    onUpdatePageSetup({ ...pageSetup, paperSize: nextSize });
+                  }
+                }}
+                className="h-7 text-[11.5px] text-[var(--ide-text)]"
               >
-                Kanvas
-              </button>
-              <button
-                type="button"
-                disabled={!canEdit}
-                onClick={() => onUpdatePageSetup({ ...pageSetup, pageless: true })}
-                className={`rounded-[3px] py-1 text-[11px] font-medium transition ${
-                  pageSetup.pageless
-                    ? 'bg-[var(--ide-bg-active)] text-[var(--ide-accent)]'
-                    : 'text-[var(--ide-text-muted)] hover:text-[var(--ide-text)]'
-                }`}
-              >
-                Pageless
-              </button>
+                {Object.entries(PAPER_DIMENSIONS).map(([key, info]) => (
+                  <option key={key} value={key}>
+                    {info.label} ({info.sublabel})
+                  </option>
+                ))}
+              </InspectorSelect>
             </div>
 
-            {!pageSetup.pageless && (
-              <>
-                <div>
-                  <label className="mb-1 block text-[10.5px] text-[var(--ide-text-secondary)]">
-                    Paper Size
-                  </label>
-                  <select
-                    disabled={!canEdit}
-                    aria-label="Inspector paper size"
-                    value={pageSetup.paperSize}
-                    onChange={(e) => {
-                      const nextSize = e.target.value as PaperSize;
-                      if (nextSize === 'custom') {
-                        const resolved = resolvePaperDimensions(pageSetup);
-                        onUpdatePageSetup({
-                          ...pageSetup,
-                          paperSize: 'custom',
-                          customSize: pageSetup.customSize || {
-                            widthIn: resolved.widthIn,
-                            heightIn: resolved.heightIn,
-                            unit: 'in',
-                          },
-                        });
-                      } else {
-                        onUpdatePageSetup({ ...pageSetup, paperSize: nextSize });
-                      }
-                    }}
-                    className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 text-[11.5px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)] disabled:opacity-50"
-                  >
-                    {Object.entries(PAPER_DIMENSIONS).map(([key, info]) => (
-                      <option key={key} value={key}>
-                        {info.label} ({info.sublabel})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {pageSetup.paperSize === 'custom' && (
-                  <div className="rounded border border-[var(--ide-accent)]/40 bg-[var(--ide-bg-active)]/40 p-2 space-y-1.5">
-                    <div className="flex items-center justify-between text-[10px] font-semibold text-[var(--ide-text)]">
-                      <span>Custom Dimensions</span>
-                      <div className="inline-flex rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5">
-                        {(['in', 'mm'] as const).map((u) => {
-                          const curUnit = pageSetup.customSize?.unit || 'in';
-                          return (
-                            <button
-                              key={u}
-                              type="button"
-                              disabled={!canEdit}
-                              onClick={() =>
-                                onUpdatePageSetup({
-                                  ...pageSetup,
-                                  paperSize: 'custom',
-                                  customSize: {
-                                    widthIn: pageSetup.customSize?.widthIn || 8.5,
-                                    heightIn: pageSetup.customSize?.heightIn || 11,
-                                    unit: u,
-                                  },
-                                })
-                              }
-                              className={`rounded px-1.5 py-0 font-mono text-[9.5px] ${
-                                curUnit === u
-                                  ? 'bg-[var(--ide-accent)] text-white'
-                                  : 'text-[var(--ide-text-muted)]'
-                              }`}
-                            >
-                              {u}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
-                      {(['widthIn', 'heightIn'] as const).map((dimKey) => {
-                        const unit = pageSetup.customSize?.unit || 'in';
-                        const rawIn =
-                          dimKey === 'widthIn'
-                            ? pageSetup.customSize?.widthIn || 8.5
-                            : pageSetup.customSize?.heightIn || 11;
-                        const displayVal =
-                          unit === 'mm'
-                            ? Math.round(rawIn * 25.4)
-                            : Math.round(rawIn * 100) / 100;
-                        return (
-                          <label
-                            key={dimKey}
-                            className="flex items-center justify-between rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-1"
-                          >
-                            <span className="text-[10px] text-[var(--ide-text-muted)]">
-                              {dimKey === 'widthIn' ? 'W' : 'H'}
-                            </span>
-                            <input
-                              type="number"
-                              step={unit === 'mm' ? '1' : '0.1'}
-                              min={unit === 'mm' ? 20 : 1}
-                              disabled={!canEdit}
-                              value={displayVal}
-                              onChange={(e) => {
-                                const v = parseFloat(e.target.value);
-                                if (!Number.isFinite(v) || v <= 0) return;
-                                const inches = unit === 'mm' ? v / 25.4 : v;
-                                onUpdatePageSetup({
-                                  ...pageSetup,
-                                  paperSize: 'custom',
-                                  customSize: {
-                                    unit,
-                                    widthIn:
-                                      dimKey === 'widthIn'
-                                        ? Math.max(1, inches)
-                                        : pageSetup.customSize?.widthIn || 8.5,
-                                    heightIn:
-                                      dimKey === 'heightIn'
-                                        ? Math.max(1, inches)
-                                        : pageSetup.customSize?.heightIn || 11,
-                                  },
-                                });
-                              }}
-                              className="w-12 bg-transparent text-right text-[var(--ide-text)] outline-none"
-                            />
-                          </label>
-                        );
-                      })}
-                    </div>
+            {pageSetup.paperSize === 'custom' && (
+              <div className="rounded border border-[var(--ide-accent)]/40 bg-[var(--ide-bg-active)]/40 p-2 space-y-1.5">
+                <div className="flex items-center justify-between text-[10px] font-semibold text-[var(--ide-text)]">
+                  <span>Custom Dimensions</span>
+                  <div className="inline-flex rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5">
+                    {(['in', 'mm'] as const).map((u) => {
+                      const curUnit = pageSetup.customSize?.unit || 'in';
+                      return (
+                        <button
+                          key={u}
+                          type="button"
+                          disabled={!canEdit}
+                          onClick={() =>
+                            onUpdatePageSetup({
+                              ...pageSetup,
+                              paperSize: 'custom',
+                              customSize: {
+                                widthIn: pageSetup.customSize?.widthIn || 8.5,
+                                heightIn: pageSetup.customSize?.heightIn || 11,
+                                unit: u,
+                              },
+                            })
+                          }
+                          className={`rounded px-1.5 py-0 font-mono text-[9.5px] ${
+                            curUnit === u
+                              ? 'bg-[var(--ide-accent)] text-white'
+                              : 'text-[var(--ide-text-muted)]'
+                          }`}
+                        >
+                          {u}
+                        </button>
+                      );
+                    })}
                   </div>
-                )}
-
-                <div>
-                  <label className="mb-1 block text-[10.5px] text-[var(--ide-text-secondary)]">
-                    Orientation
-                  </label>
-                  <div className="grid grid-cols-2 gap-1 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5">
-                    {(['portrait', 'landscape'] as Orientation[]).map((ori) => (
-                      <button
-                        key={ori}
-                        type="button"
-                        disabled={!canEdit}
-                        onClick={() => onUpdatePageSetup({ ...pageSetup, orientation: ori })}
-                        className={`rounded-[3px] py-1 text-[11px] capitalize transition ${
-                          pageSetup.orientation === ori
-                            ? 'bg-[var(--ide-bg-active)] font-medium text-[var(--ide-accent)]'
-                            : 'text-[var(--ide-text-muted)] hover:text-[var(--ide-text)]'
-                        }`}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+                  {(['widthIn', 'heightIn'] as const).map((dimKey) => {
+                    const unit = pageSetup.customSize?.unit || 'in';
+                    const rawIn =
+                      dimKey === 'widthIn'
+                        ? pageSetup.customSize?.widthIn || 8.5
+                        : pageSetup.customSize?.heightIn || 11;
+                    const displayVal =
+                      unit === 'mm'
+                        ? Math.round(rawIn * 25.4)
+                        : Math.round(rawIn * 100) / 100;
+                    return (
+                      <label
+                        key={dimKey}
+                        className="flex items-center justify-between rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-1"
                       >
-                        {ori}
-                      </button>
-                    ))}
-                  </div>
+                        <span className="text-[10px] text-[var(--ide-text-muted)]">
+                          {dimKey === 'widthIn' ? 'W' : 'H'}
+                        </span>
+                        <input
+                          type="number"
+                          step={unit === 'mm' ? '1' : '0.1'}
+                          min={unit === 'mm' ? 20 : 1}
+                          disabled={!canEdit}
+                          value={displayVal}
+                          onChange={(e) => {
+                            const v = parseFloat(e.target.value);
+                            if (!Number.isFinite(v) || v <= 0) return;
+                            const inches = unit === 'mm' ? v / 25.4 : v;
+                            onUpdatePageSetup({
+                              ...pageSetup,
+                              paperSize: 'custom',
+                              customSize: {
+                                unit,
+                                widthIn:
+                                  dimKey === 'widthIn'
+                                    ? Math.max(1, inches)
+                                    : pageSetup.customSize?.widthIn || 8.5,
+                                heightIn:
+                                  dimKey === 'heightIn'
+                                    ? Math.max(1, inches)
+                                    : pageSetup.customSize?.heightIn || 11,
+                              },
+                            });
+                          }}
+                          className="w-12 bg-transparent text-right text-[var(--ide-text)] outline-none"
+                        />
+                      </label>
+                    );
+                  })}
                 </div>
-              </>
+              </div>
             )}
+
+            <div>
+              <label className="mb-1 block text-[10.5px] text-[var(--ide-text-secondary)]">
+                Orientation
+              </label>
+              <div className="grid grid-cols-2 gap-1 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5">
+                {(['portrait', 'landscape'] as Orientation[]).map((ori) => (
+                  <button
+                    key={ori}
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => onUpdatePageSetup({ ...pageSetup, orientation: ori })}
+                    className={`rounded-[3px] py-1 text-[11px] capitalize transition ${
+                      pageSetup.orientation === ori
+                        ? 'bg-[var(--ide-bg-active)] font-medium text-[var(--ide-accent)]'
+                        : 'text-[var(--ide-text-muted)] hover:text-[var(--ide-text)]'
+                    }`}
+                  >
+                    {ori}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div>
               <label className="mb-1 block text-[10.5px] text-[var(--ide-text-secondary)]">
@@ -556,180 +535,6 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                   />
                 ))}
               </div>
-            </div>
-          </div>
-
-          {/* Page Numbering Config (synced directly with Kanvas) */}
-          <div
-            data-testid="inspector-page-numbers-card"
-            className="space-y-2.5 rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/50 p-2.5"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-semibold tracking-[0.06em] text-[var(--ide-text-muted)] uppercase">
-                Nomor Halaman
-              </span>
-              <div className="flex items-center gap-1.5">
-                {capsLockOn && (
-                  <span
-                    data-testid="inspector-capslock-badge"
-                    className="rounded bg-[var(--ide-accent)]/15 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--ide-accent)]"
-                  >
-                    CAPS LOCK
-                  </span>
-                )}
-                <span className="font-mono text-[10px] text-[var(--ide-text-muted)]">
-                  {pageSetup.pageless ? 'Pageless' : `${stats.estimatedPages} hal`}
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="flex items-center gap-1.5 text-[11.5px] text-[var(--ide-text)]">
-                  <input
-                    type="checkbox"
-                    disabled={!canEdit}
-                    checked={headerFooter.showPageNumbers}
-                    onChange={(e) =>
-                      onUpdateHeaderFooter({ ...headerFooter, showPageNumbers: e.target.checked })
-                    }
-                    className="h-3.5 w-3.5 accent-[var(--ide-accent)]"
-                  />
-                  <span>Nomor halaman</span>
-                </label>
-                {headerFooter.showPageNumbers && (
-                  <select
-                    disabled={!canEdit}
-                    aria-label="Letak nomor halaman"
-                    value={headerFooter.pageNumberPosition}
-                    onChange={(e) =>
-                      onUpdateHeaderFooter({
-                        ...headerFooter,
-                        pageNumberPosition: e.target.value as 'header' | 'footer',
-                      })
-                    }
-                    className="h-6 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-1.5 text-[10.5px] text-[var(--ide-text)] outline-none"
-                  >
-                    <option value="footer">Footer</option>
-                    <option value="header">Header</option>
-                  </select>
-                )}
-              </div>
-
-              {headerFooter.showPageNumbers && pageSetup.pageless && (
-                <div className="flex items-center justify-between gap-2 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[10.5px] text-amber-300">
-                  <span>Mode Pageless aktif.</span>
-                  <button
-                    type="button"
-                    disabled={!canEdit}
-                    onClick={() => onUpdatePageSetup({ ...pageSetup, pageless: false })}
-                    className="shrink-0 font-semibold text-[var(--ide-accent)] hover:underline"
-                  >
-                    Buka Kanvas
-                  </button>
-                </div>
-              )}
-
-              {headerFooter.showPageNumbers && (
-                <div className="space-y-2 pl-0.5">
-                  <div className="space-y-1">
-                    <div className="text-[10.5px] text-[var(--ide-text-muted)]">Format Nomor</div>
-                    <div className="grid grid-cols-2 gap-1 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-1 text-[10.5px]">
-                      {PAGE_NUMBER_FORMAT_OPTIONS.map((fmt) => {
-                        const active = (headerFooter.pageNumberFormat || 'arabic') === fmt.v;
-                        return (
-                          <button
-                            key={fmt.v}
-                            type="button"
-                            disabled={!canEdit}
-                            title={fmt.desc}
-                            data-testid={`inspector-num-fmt-${fmt.v}`}
-                            onClick={() =>
-                              onUpdateHeaderFooter({
-                                ...headerFooter,
-                                pageNumberFormat: fmt.v,
-                              })
-                            }
-                            className={`flex items-center justify-between rounded px-2 py-1 text-left transition ${
-                              active
-                                ? 'bg-[var(--ide-accent)] font-semibold text-white'
-                                : 'text-[var(--ide-text-secondary)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]'
-                            }`}
-                          >
-                            <span className="font-mono">{fmt.shortLabel}</span>
-                            <span
-                              className={`text-[9.5px] ${
-                                active ? 'text-white/85' : 'text-[var(--ide-text-muted)]'
-                              }`}
-                            >
-                              {fmt.desc}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                    <span className="text-[var(--ide-text-muted)]">Mulai dari nomor</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={9999}
-                      disabled={!canEdit}
-                      aria-label="Mulai dari nomor halaman"
-                      value={headerFooter.pageNumberStart || 1}
-                      onChange={(e) =>
-                        onUpdateHeaderFooter({
-                          ...headerFooter,
-                          pageNumberStart: Math.max(1, parseInt(e.target.value, 10) || 1),
-                        })
-                      }
-                      className="h-6 w-16 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-1.5 text-right font-mono text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
-                    />
-                  </div>
-
-                  <label className="flex items-center gap-1.5 text-[10.5px] text-[var(--ide-text-secondary)]">
-                    <input
-                      type="checkbox"
-                      disabled={!canEdit}
-                      checked={Boolean(headerFooter.hidePageNumberOnFirstPage)}
-                      onChange={(e) =>
-                        onUpdateHeaderFooter({
-                          ...headerFooter,
-                          hidePageNumberOnFirstPage: e.target.checked,
-                        })
-                      }
-                      className="h-3.5 w-3.5 accent-[var(--ide-accent)]"
-                    />
-                    <span>Sembunyikan di halaman 1</span>
-                  </label>
-
-                  <div
-                    data-testid="inspector-num-preview"
-                    className="flex items-center justify-between rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)]/70 px-2 py-1 text-[10.5px] text-[var(--ide-text-muted)]"
-                  >
-                    <span>Tampil di kanvas:</span>
-                    <span className="font-mono font-semibold text-[var(--ide-text)]">
-                      {headerFooter.hidePageNumberOnFirstPage
-                        ? `Hal 2: ${formatPageNumber(
-                            2,
-                            headerFooter.pageNumberFormat,
-                            headerFooter.pageNumberStart || 1
-                          )}`
-                        : `${formatPageNumber(
-                            1,
-                            headerFooter.pageNumberFormat,
-                            headerFooter.pageNumberStart || 1
-                          )}, ${formatPageNumber(
-                            2,
-                            headerFooter.pageNumberFormat,
-                            headerFooter.pageNumberStart || 1
-                          )}`}
-                    </span>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         </div>
@@ -1006,11 +811,11 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                       </button>
                     )}
                   </div>
-                  <select
+                  <InspectorSelect
                     data-testid="task-input-assignee"
                     value={resolvedAssignee?.id || ''}
                     onChange={(e) => setTaskAssigneeId(e.target.value)}
-                    className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                    className="h-7 text-[11px] text-[var(--ide-text)]"
                   >
                     {assignableCollaborators.map((person) => {
                       const roleTag =
@@ -1025,7 +830,7 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                         </option>
                       );
                     })}
-                  </select>
+                  </InspectorSelect>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -1062,18 +867,18 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                     <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
                       Bulan
                     </label>
-                    <select
+                    <InspectorSelect
                       data-testid="task-input-bulan"
                       value={taskMonth}
                       onChange={(e) => setTaskMonth(Number(e.target.value))}
-                      className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-1.5 text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                      className="h-7 text-[11px] text-[var(--ide-text)]"
                     >
                       {INDONESIAN_MONTHS.map((name, idx) => (
                         <option key={name} value={idx + 1}>
                           {name}
                         </option>
                       ))}
-                    </select>
+                    </InspectorSelect>
                   </div>
                   <div>
                     <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">

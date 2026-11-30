@@ -232,19 +232,20 @@ export const STARTER_WELCOME_TEMPLATE: DocumentTemplate = {
   },
 };
 
-export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
-  {
-    id: 'blank',
-    name: 'Dokumen Kosong',
-    description: 'Kanvas A4 bersih siap tulis dengan margin standar.',
-    category: 'General',
-    docKind: 'document',
-    title: 'Untitled Document',
-    content: {
-      type: 'doc',
-      content: [{ type: 'paragraph' }],
-    },
+export const BLANK_DOCUMENT_TEMPLATE: DocumentTemplate = {
+  id: 'blank',
+  name: 'Dokumen Kosong',
+  description: 'Kanvas A4 bersih siap tulis dengan margin standar.',
+  category: 'General',
+  docKind: 'document',
+  title: 'Untitled Document',
+  content: {
+    type: 'doc',
+    content: [{ type: 'paragraph' }],
   },
+};
+
+export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
   {
     id: 'resume',
     name: 'Resume',

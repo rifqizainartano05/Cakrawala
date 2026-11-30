@@ -14,7 +14,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { DOCUMENT_TEMPLATES } from '../data/templates';
+import { BLANK_DOCUMENT_TEMPLATE, DOCUMENT_TEMPLATES } from '../data/templates';
 import type { DocumentRecord, DocumentTemplate } from '../types/document';
 import { computeDocumentStats, formatRelativeTime } from '../utils/storage';
 
@@ -148,7 +148,7 @@ export const WelcomeTabView: React.FC<WelcomeTabViewProps> = ({
   const [query, setQuery] = useState('');
   const [expandedHistoryDocId, setExpandedHistoryDocId] = useState<string | null>(null);
 
-  const blankTemplate = DOCUMENT_TEMPLATES[0];
+  const blankTemplate = BLANK_DOCUMENT_TEMPLATE;
 
   const filteredDocs = useMemo(() => {
     const q = query.trim().toLowerCase();

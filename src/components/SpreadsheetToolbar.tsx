@@ -35,6 +35,7 @@ import {
   FONT_SIZES,
   TEXT_COLOR_SWATCHES,
   ZOOM_LEVELS,
+  ensureGoogleFontLoaded,
 } from '../constants/editor';
 import type {
   EditorMode,
@@ -197,7 +198,7 @@ export const SpreadsheetToolbar: React.FC<SpreadsheetToolbarProps> = ({
 
   const sheetFonts = [
     { label: 'Default', value: '' },
-    ...FONT_FAMILIES.slice(0, 12),
+    ...FONT_FAMILIES,
   ];
 
   const isMergedActive = Boolean(
@@ -374,6 +375,7 @@ export const SpreadsheetToolbar: React.FC<SpreadsheetToolbarProps> = ({
                   key={f.label}
                   type="button"
                   onClick={() => {
+                    if (f.label !== 'Default') ensureGoogleFontLoaded(f.label);
                     onApplyStyle({ fontFamily: f.value || undefined });
                     setOpenMenu(null);
                   }}
@@ -414,7 +416,7 @@ export const SpreadsheetToolbar: React.FC<SpreadsheetToolbarProps> = ({
           <button
             type="button"
             disabled={!editable}
-            onClick={() => onApplyStyle({ fontSize: Math.min(36, activeFontSize + 1) })}
+            onClick={() => onApplyStyle({ fontSize: Math.min(1000, activeFontSize + 1) })}
             title="Perbesar ukuran font"
             className={btnCls(false, !editable)}
           >
@@ -422,7 +424,7 @@ export const SpreadsheetToolbar: React.FC<SpreadsheetToolbarProps> = ({
           </button>
           {openMenu === 'size' && (
             <div className="absolute left-2 top-full z-50 mt-1 max-h-56 w-20 overflow-y-auto rounded-md border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] py-1 shadow-xl">
-              {FONT_SIZES.slice(0, 12).map((s) => (
+              {FONT_SIZES.map((s) => (
                 <button
                   key={s}
                   type="button"

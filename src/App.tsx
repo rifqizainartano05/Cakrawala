@@ -47,7 +47,7 @@ import {
   resolvePageNumberLabel,
   resolveUnifiedBand,
 } from './constants/editor';
-import { DOCUMENT_TEMPLATES } from './data/templates';
+import { BLANK_DOCUMENT_TEMPLATE } from './data/templates';
 import type {
   DocumentComment,
   DocumentKind,
@@ -241,7 +241,7 @@ export function App() {
   });
 
   const fallbackEmptyDoc = useMemo(
-    () => createDocumentFromTemplate(DOCUMENT_TEMPLATES[0]),
+    () => createDocumentFromTemplate(BLANK_DOCUMENT_TEMPLATE),
     []
   );
 
@@ -1221,7 +1221,7 @@ export function App() {
       if (result.record) {
         newDoc = result.record;
       } else {
-        newDoc = createDocumentFromTemplate(DOCUMENT_TEMPLATES[0]);
+        newDoc = createDocumentFromTemplate(BLANK_DOCUMENT_TEMPLATE);
         newDoc.title = result.title;
         newDoc.content = result.content;
         if (result.pageSetup) newDoc.pageSetup = result.pageSetup;
@@ -1398,7 +1398,7 @@ export function App() {
       flushActiveSessionEdits();
       resetSettingsForNewDocument();
       const preset = createStarterFormatTemplate(kind);
-      const created = createDocumentFromTemplate(DOCUMENT_TEMPLATES[0]);
+      const created = createDocumentFromTemplate(BLANK_DOCUMENT_TEMPLATE);
       created.title = preset.title;
       created.docKind = preset.docKind;
       created.content = structuredClone(preset.content);
@@ -1519,7 +1519,7 @@ export function App() {
       if (e.altKey && key === 'n') {
         e.preventDefault();
         e.stopPropagation();
-        createFromTemplate(DOCUMENT_TEMPLATES[0]);
+        createFromTemplate(BLANK_DOCUMENT_TEMPLATE);
       } else if (e.shiftKey && key === 'p') {
         e.preventDefault();
         e.stopPropagation();
@@ -2082,7 +2082,7 @@ export function App() {
   }, [editor, mode, notify]);
 
   const headerActions: HeaderActionHandlers = {
-    onNewBlank: () => createFromTemplate(DOCUMENT_TEMPLATES[0]),
+    onNewBlank: () => createFromTemplate(BLANK_DOCUMENT_TEMPLATE),
     onOpenTemplates: () => setTemplatesOpen(true),
     onOpenWelcomeTab: () => activateTab(WELCOME_TAB_ID),
     onCloseActiveTab: () => handleCloseTab(activeTabId),
@@ -3201,7 +3201,7 @@ export function App() {
               onPickTemplate={handlePickTemplate}
               onSelectDoc={handleSelectDoc}
               onOpenSearchMatch={handleOpenSearchMatch}
-              onNewBlank={() => createFromTemplate(DOCUMENT_TEMPLATES[0])}
+              onNewBlank={() => createFromTemplate(BLANK_DOCUMENT_TEMPLATE)}
               onOpenTemplates={() => setTemplatesOpen(true)}
               onImportFile={() => fileInputRef.current?.click()}
               onDuplicateDoc={handleDuplicateDoc}
@@ -3258,7 +3258,7 @@ export function App() {
               focusMode={focusMode}
               onSelectTab={(tabId) => activateTab(tabId)}
               onCloseTab={handleCloseTab}
-              onNewBlank={() => createFromTemplate(DOCUMENT_TEMPLATES[0])}
+              onNewBlank={() => createFromTemplate(BLANK_DOCUMENT_TEMPLATE)}
               onRenameDoc={(title) => {
                 if (mode !== 'editing') return;
                 const liveJson = editor ? editor.getJSON() : activeDoc.content;
@@ -3704,15 +3704,10 @@ export function App() {
               doc={activeDoc}
               userProfile={userProfile}
               stats={stats}
-              capsLockOn={capsLockOn}
               onUpdatePageSetup={(pageSetup: PageSetup) => {
                 if (mode !== 'editing') return;
                 recordPageSetupHistory(activeDoc.pageSetup, pageSetup);
                 updateActiveDoc((d) => ({ ...d, pageSetup }));
-              }}
-              onUpdateHeaderFooter={(headerFooter: HeaderFooterConfig) => {
-                if (mode !== 'editing') return;
-                updateActiveDoc((d) => ({ ...d, headerFooter }));
               }}
               onOpenFullPageSetup={() => mode === 'editing' && setPageSetupOpen(true)}
               comments={activeDoc.comments}

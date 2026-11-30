@@ -2,7 +2,7 @@ import JSZip from 'jszip';
 import * as mammoth from 'mammoth/mammoth.browser';
 import { generateJSON, type JSONContent } from '@tiptap/core';
 import { DEFAULT_HEADER_FOOTER, DEFAULT_PAGE_SETUP, PAPER_DIMENSIONS } from '../constants/editor';
-import { DOCUMENT_TEMPLATES } from '../data/templates';
+import { BLANK_DOCUMENT_TEMPLATE } from '../data/templates';
 import { createEditorExtensions } from '../editor/createExtensions';
 import type { DocumentRecord, HeaderFooterConfig, PageSetup, PaperSize } from '../types/document';
 import { createDocumentFromTemplate, generateId } from './storage';
@@ -1223,7 +1223,7 @@ export async function importDocumentFile(file: File): Promise<ImportedResult> {
   if (name.endsWith('.json')) {
     const parsed = JSON.parse(text);
     if (parsed && parsed.content && parsed.content.type === 'doc') {
-      const base = createDocumentFromTemplate(DOCUMENT_TEMPLATES[0]);
+      const base = createDocumentFromTemplate(BLANK_DOCUMENT_TEMPLATE);
       const record: DocumentRecord = {
         ...base,
         ...parsed,
