@@ -1,0 +1,3682 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { EditorContent, useEditor } from '@tiptap/react';
+import type { JSONContent } from '@tiptap/core';
+import { ChevronDown, ExternalLink, Link2Off, Lock, Pencil } from 'lucide-react';
+
+import { createEditorExtensions } from './editor/createExtensions';
+
+import { IdeTitleBar, type HeaderActionHandlers } from './components/IdeTitleBar';
+import { ActivityBar, type ActivityView } from './components/ActivityBar';
+import { PrimarySidebar, WELCOME_TAB_ID } from './components/PrimarySidebar';
+import { EditorTabBar } from './components/EditorTabBar';
+import { FormattingToolbar, type CopiedFormat } from './components/FormattingToolbar';
+import { SpreadsheetToolbar, type BorderPresetMode } from './components/SpreadsheetToolbar';
+import { SpreadsheetCanvas, type SheetSelection } from './components/SpreadsheetCanvas';
+import { PresentationToolbar } from './components/PresentationToolbar';
+import { PresentationSlideshowModal } from './components/PresentationSlideshowModal';
+import { EditorRuler } from './components/EditorRuler';
+import { InspectorSidebar, type RightInspectorTab } from './components/InspectorSidebar';
+import { BottomPanel, type BottomPanelTab } from './components/BottomPanel';
+import { WelcomeTabView } from './components/WelcomeTabView';
+import { StatusBar } from './components/StatusBar';
+import { FindReplaceBar } from './components/FindReplaceBar';
+import { SelectionBubbleMenu } from './components/SelectionBubbleMenu';
+import { ShareModal } from './components/ShareModal';
+import { PageSetupModal } from './components/PageSetupModal';
+import { HeaderFooterModal } from './components/HeaderFooterModal';
+import { CommandPalette, type CommandItem } from './components/CommandPalette';
+import {
+  InsertImageDialog,
+  InsertLinkDialog,
+  InsertTableDialog,
+  ShortcutsDialog,
+  SpecialCharsDialog,
+  TemplatesDialog,
+  WordCountDialog,
+} from './components/DocumentDialogs';
+import { TemplateAiModal } from './components/TemplateAiModal';
+import { ProfileDialog, SettingsDialog } from './components/WorkbenchDialogs';
+
+import {
+  DEFAULT_HEADER_FOOTER,
+  DEFAULT_PAGE_SETUP,
+  formatPageNumber,
+  resolveOrientedDimensions,
+  resolveUnifiedBand,
+} from './constants/editor';
+import { DOCUMENT_TEMPLATES } from './data/templates';
+import type {
+  DocumentComment,
+  DocumentKind,
+  DocumentRecord,
+  DocumentTemplate,
+  DocumentVersion,
+  EditorMode,
+  HeaderFooterAlignment,
+  HeaderFooterConfig,
+  PageSetup,
+  PresentationMeta,
+  ShareSettings,
+  SpreadsheetCellStyle,
+  SpreadsheetData,
+  UserProfile,
+} from './types/document';
+import {
+  appendEditHistory,
+  computeDocumentStats,
+  createDocumentFromTemplate,
+  createVersionSnapshot,
+  duplicateDocumentRecord,
+  extractOutlineFromEditor,
+  generateId,
+  getLocalAuthorName,
+  getLocalUserProfile,
+  loadActiveDocId,
+  loadDocuments,
+  saveActiveDocId,
+  saveDocuments,
+  setLocalUserProfile,
+  summarizeContentChange,
+} from './utils/storage';
+import {
+  exportAsCsv,
+  exportAsHtml,
+  exportAsJson,
+  exportAsMarkdown,
+  exportAsPlainText,
+  copyRichToClipboard,
+} from './utils/exportFormats';
+import { createStarterFormatTemplate } from './utils/exportPptx';
+import {
+  cellKey,
+  colIndexToLetters,
+  ensureSpreadsheetData,
+  evaluateCellDisplay,
+  formatA1Ref,
+  spreadsheetToJsonTable,
+} from './utils/spreadsheetEngine';
+import { type DocumentSnippet } from './utils/documentDiagnostics';
+import { parseShareFromHash } from './utils/shareCodec';
+
+const TAB_ID = generateId('tab');
+const IDE_THEME_KEY = 'cakrawala_ide_theme_v1';
+const DARK_PAPER_KEY = 'cakrawala_dark_paper_v1';
+const OPEN_TABS_KEY = 'cakrawala_open_tabs_v1';
+
+function loadSavedIdeTheme(): 'dark' | 'light' {
+  try {
+    return localStorage.getItem(IDE_THEME_KEY) === 'light' ? 'light' : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
+function loadSavedDarkPaper(): boolean {
+  try {
+    return localStorage.getItem(DARK_PAPER_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function loadInitialTabs(docs: DocumentRecord[], activeId: string, isShared: boolean): string[] {
+  if (isShared) return [activeId];
+  try {
+    const raw = localStorage.getItem(OPEN_TABS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        const validIds = parsed.filter(
+          (id): id is string =>
+            typeof id === 'string' &&
+            (id === WELCOME_TAB_ID || docs.some((d) => d.id === id && !d.trashed))
+        );
+        if (!validIds.includes(activeId) && docs.some((d) => d.id === activeId && !d.trashed)) {
+          validIds.push(activeId);
+        }
+        if (validIds.length > 0) return validIds;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return [WELCOME_TAB_ID, activeId];
+}
+
+export function App() {
+  const initialHashShare = useMemo(() => parseShareFromHash(window.location.hash), []);
+
+  const [documents, setDocuments] = useState<DocumentRecord[]>(() => loadDocuments());
+  const [activeDocId, setActiveDocId] = useState<string>(() => {
+    const loaded = loadDocuments();
+    if (initialHashShare?.kind === 'local') {
+      const exists = loaded.find((d) => d.id === initialHashShare.docId && !d.trashed);
+      if (exists) return exists.id;
+    }
+    return loadActiveDocId(loaded);
+  });
+
+  const [openTabIds, setOpenTabIds] = useState<string[]>(() => {
+    const loaded = loadDocuments();
+    const initialDocId =
+      initialHashShare?.kind === 'local'
+        ? loaded.find((d) => d.id === initialHashShare.docId && !d.trashed)?.id || loadActiveDocId(loaded)
+        : loadActiveDocId(loaded);
+    return loadInitialTabs(loaded, initialDocId, Boolean(initialHashShare));
+  });
+  const [activeTabId, setActiveTabId] = useState<string>(() => {
+    if (initialHashShare?.kind === 'portable') return initialHashShare.payload.doc.id;
+    if (initialHashShare?.kind === 'local') return initialHashShare.docId;
+    return activeDocId;
+  });
+
+  // Tab navigation history (VS Code Back / Forward)
+  const [tabHistory, setTabHistory] = useState<string[]>(() => [activeTabId]);
+  const [tabHistoryCursor, setTabHistoryCursor] = useState<number>(0);
+
+  const [restrictedAccess, setRestrictedAccess] = useState<boolean>(() => {
+    if (initialHashShare?.kind === 'portable') {
+      return initialHashShare.payload.doc.share?.generalAccess === 'restricted';
+    }
+    return false;
+  });
+
+  const [sharedDoc, setSharedDoc] = useState<DocumentRecord | null>(() => {
+    if (initialHashShare?.kind === 'portable') {
+      const p = initialHashShare.payload.doc;
+      return {
+        id: p.id,
+        title: p.title,
+        content: p.content,
+        starred: false,
+        trashed: false,
+        createdAt: p.updatedAt,
+        updatedAt: p.updatedAt,
+        pageSetup: p.pageSetup || structuredClone(DEFAULT_PAGE_SETUP),
+        headerFooter: p.headerFooter || structuredClone(DEFAULT_HEADER_FOOTER),
+        comments: p.comments || [],
+        versions: [],
+        share: p.share,
+      };
+    }
+    return null;
+  });
+
+  const [sharedAccessLock, setSharedAccessLock] = useState<'viewing' | 'commenting' | null>(() => {
+    if (initialHashShare?.kind === 'portable') {
+      const m = initialHashShare.payload.mode;
+      return m === 'viewing' || m === 'commenting' ? m : null;
+    }
+    if (initialHashShare?.kind === 'local') {
+      const m = initialHashShare.mode;
+      return m === 'viewing' || m === 'commenting' ? m : null;
+    }
+    return null;
+  });
+
+  const [mode, setMode] = useState<EditorMode>(() => {
+    if (initialHashShare?.kind === 'portable') return initialHashShare.payload.mode;
+    if (initialHashShare?.kind === 'local') return initialHashShare.mode;
+    return 'editing';
+  });
+
+  const fallbackEmptyDoc = useMemo(
+    () => createDocumentFromTemplate(DOCUMENT_TEMPLATES[0]),
+    []
+  );
+
+  const activeDoc = useMemo(() => {
+    if (sharedDoc) return sharedDoc;
+    return documents.find((d) => d.id === activeDocId) || documents[0] || fallbackEmptyDoc;
+  }, [sharedDoc, documents, activeDocId, fallbackEmptyDoc]);
+
+  const isWelcomeActive = !sharedDoc && activeTabId === WELCOME_TAB_ID;
+
+  // Workbench Layout & Theme States
+  const [ideTheme, setIdeTheme] = useState<'dark' | 'light'>(loadSavedIdeTheme);
+  const [darkPaper, setDarkPaper] = useState<boolean>(loadSavedDarkPaper);
+  const [editorTick, setEditorTick] = useState(0);
+  const [saveState, setSaveState] = useState<'saved' | 'saving'>('saved');
+  const [zoom, setZoom] = useState(100);
+  const [showRuler, setShowRuler] = useState(true);
+  const [spellcheck, setSpellcheck] = useState(true);
+  const [focusMode, setFocusMode] = useState(false);
+
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 900 : true
+  );
+  const [leftSidebarView, setLeftSidebarView] = useState<ActivityView>('explorer');
+  const [leftSidebarWidth, setLeftSidebarWidth] = useState<number>(256);
+
+  const [rightPanel, setRightPanel] = useState<RightInspectorTab | null>(null);
+  const [rightSidebarWidth, setRightSidebarWidth] = useState<number>(300);
+
+  const [bottomPanelOpen, setBottomPanelOpen] = useState<boolean>(false);
+  const [bottomPanelTab, setBottomPanelTab] = useState<BottomPanelTab>('metrics');
+  const [bottomPanelHeight, setBottomPanelHeight] = useState<number>(210);
+
+  const [draggingSash, setDraggingSash] = useState<'left' | 'right' | 'bottom' | null>(null);
+
+  // Dialog & Popover States
+  const [findOpen, setFindOpen] = useState(false);
+  const [findWithReplace, setFindWithReplace] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [commandPalettePrefix, setCommandPalettePrefix] = useState<'' | '>' | '@'>('');
+  const [shareOpen, setShareOpen] = useState(false);
+  const [pageSetupOpen, setPageSetupOpen] = useState(false);
+  const [headerFooterOpen, setHeaderFooterOpen] = useState(false);
+  const [wordCountOpen, setWordCountOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [pendingAiTemplate, setPendingAiTemplate] = useState<DocumentTemplate | null>(null);
+  const [tableDialogOpen, setTableDialogOpen] = useState(false);
+  const [imageDialogOpen, setImageDialogOpen] = useState(false);
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const [specialCharsOpen, setSpecialCharsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [userProfile, setUserProfile] = useState<UserProfile>(getLocalUserProfile);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [activeBandEdit, setActiveBandEdit] = useState<{
+    pos: 'header' | 'footer';
+    pageNum: number;
+  } | null>(null);
+  const [bandOptionsOpen, setBandOptionsOpen] = useState(false);
+  const [copiedSheetStyle, setCopiedSheetStyle] = useState<SpreadsheetCellStyle | null>(null);
+  const [sheetSelection, setSheetSelection] = useState<SheetSelection>({
+    anchorRow: 0,
+    anchorCol: 0,
+    focusRow: 0,
+    focusCol: 0,
+  });
+  const [slideshowOpen, setSlideshowOpen] = useState(false);
+
+  // Comments & Format Painter
+  const [pendingCommentRange, setPendingCommentRange] = useState<{
+    from: number;
+    to: number;
+    quote: string;
+  } | null>(null);
+  const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
+  const [copiedFormat, setCopiedFormat] = useState<CopiedFormat | null>(null);
+
+  // Active Link Floating Pill
+  const [linkFloating, setLinkFloating] = useState<{
+    href: string;
+    top: number;
+    left: number;
+  } | null>(null);
+
+  // Toast & Page Estimation
+  const [toast, setToast] = useState<string | null>(null);
+  const [measuredPageCount, setMeasuredPageCount] = useState(1);
+  const [historyTick, setHistoryTick] = useState(0);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const paperRef = useRef<HTMLDivElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const saveTimerRef = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const lastAutoVersionAtRef = useRef<number>(Date.now());
+  const broadcastRef = useRef<BroadcastChannel | null>(null);
+  const activeDocIdRef = useRef(activeDoc.id);
+  activeDocIdRef.current = activeDoc.id;
+
+  type TimelineUndoEntry =
+    | { kind: 'editor' }
+    | { kind: 'pageSetup'; before: PageSetup; after: PageSetup };
+  const undoStackRef = useRef<TimelineUndoEntry[]>([]);
+  const redoStackRef = useRef<TimelineUndoEntry[]>([]);
+  const suppressHistoryTrackingRef = useRef(false);
+
+  // Persist theme, paper mode, and open tabs
+  useEffect(() => {
+    document.documentElement.dataset.ideTheme = ideTheme;
+    try {
+      localStorage.setItem(IDE_THEME_KEY, ideTheme);
+    } catch {
+      // ignore
+    }
+  }, [ideTheme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DARK_PAPER_KEY, String(darkPaper));
+    } catch {
+      // ignore
+    }
+  }, [darkPaper]);
+
+  useEffect(() => {
+    if (sharedDoc) return;
+    try {
+      localStorage.setItem(OPEN_TABS_KEY, JSON.stringify(openTabIds));
+    } catch {
+      // ignore
+    }
+  }, [openTabIds, sharedDoc]);
+
+  const notify = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
+  }, []);
+
+  const recordTabVisit = useCallback(
+    (tabId: string) => {
+      setTabHistory((prev) => {
+        const sliced = prev.slice(0, tabHistoryCursor + 1);
+        if (sliced[sliced.length - 1] === tabId) return sliced;
+        const next = [...sliced, tabId].slice(-30);
+        setTabHistoryCursor(next.length - 1);
+        return next;
+      });
+    },
+    [tabHistoryCursor]
+  );
+
+  const activateTab = useCallback(
+    (tabId: string, pushHistory = true) => {
+      if (tabId === WELCOME_TAB_ID) {
+        setOpenTabIds((prev) => (prev.includes(WELCOME_TAB_ID) ? prev : [WELCOME_TAB_ID, ...prev]));
+        setActiveTabId(WELCOME_TAB_ID);
+        if (pushHistory) recordTabVisit(WELCOME_TAB_ID);
+        return;
+      }
+
+      setOpenTabIds((prev) => (prev.includes(tabId) ? prev : [...prev, tabId]));
+      setActiveDocId(tabId);
+      setActiveTabId(tabId);
+      if (pushHistory) recordTabVisit(tabId);
+    },
+    [recordTabVisit]
+  );
+
+  const updateActiveDoc = useCallback(
+    (updater: (prev: DocumentRecord) => DocumentRecord, broadcast = true) => {
+      const editorName = getLocalUserProfile().name;
+      const applyUpdate = (prev: DocumentRecord) => ({
+        ...updater(prev),
+        lastEditedBy: editorName,
+        updatedAt: new Date().toISOString(),
+      });
+
+      if (sharedDoc) {
+        setSharedDoc((prev) => (prev ? applyUpdate(prev) : prev));
+        return;
+      }
+
+      setDocuments((prevDocs) => {
+        const nextDocs = prevDocs.map((d) =>
+          d.id === activeDocIdRef.current ? applyUpdate(d) : d
+        );
+        saveDocuments(nextDocs);
+        if (broadcast && broadcastRef.current) {
+          const updated = nextDocs.find((d) => d.id === activeDocIdRef.current);
+          if (updated) {
+            broadcastRef.current.postMessage({
+              sender: TAB_ID,
+              type: 'doc-updated',
+              doc: updated,
+            });
+          }
+        }
+        return nextDocs;
+      });
+    },
+    [sharedDoc]
+  );
+
+  const appendEditVersionIfChanged = useCallback(
+    (doc: DocumentRecord, liveJson: JSONContent, label = 'Edited document'): DocumentVersion[] => {
+      const latestVer = doc.versions[0];
+      const liveStr = JSON.stringify(liveJson);
+      const latestStr = latestVer ? JSON.stringify(latestVer.content) : '';
+      if (liveStr === latestStr) return doc.versions;
+      const prevWords = latestVer ? latestVer.wordCount : computeDocumentStats(doc.content).words;
+      const nextWords = computeDocumentStats(liveJson).words;
+      const summary = summarizeContentChange(prevWords, nextWords);
+      const snap = createVersionSnapshot({ ...doc, content: liveJson }, label, summary);
+      lastAutoVersionAtRef.current = Date.now();
+      return [snap, ...doc.versions].slice(0, 50);
+    },
+    []
+  );
+
+  // TipTap Editor Instance
+  const editor = useEditor({
+    extensions: createEditorExtensions(true, (count) => setMeasuredPageCount(count)),
+    content: activeDoc.content,
+    editable: mode === 'editing',
+    editorProps: {
+      attributes: {
+        spellcheck: String(spellcheck),
+      },
+      handleClick: (_view, _pos, event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        const commentSpan = target?.closest('[data-comment-id]') as HTMLElement | null;
+        if (commentSpan) {
+          const cid = commentSpan.getAttribute('data-comment-id');
+          if (cid) {
+            setActiveCommentId(cid);
+            setRightPanel('comments');
+          }
+        }
+        return false;
+      },
+    },
+    onTransaction: ({ transaction }) => {
+      if (
+        !suppressHistoryTrackingRef.current &&
+        transaction.docChanged &&
+        transaction.getMeta('addToHistory') !== false &&
+        !transaction.getMeta('history$')
+      ) {
+        undoStackRef.current.push({ kind: 'editor' });
+        if (undoStackRef.current.length > 100) undoStackRef.current.shift();
+        redoStackRef.current = [];
+        setHistoryTick((t) => t + 1);
+      }
+    },
+    onUpdate: ({ editor: ed }) => {
+      setSaveState('saving');
+      setEditorTick((t) => t + 1);
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+      const json = ed.getJSON();
+      saveTimerRef.current = window.setTimeout(() => {
+        const nowMs = Date.now();
+        updateActiveDoc((d) => {
+          const latestVer = d.versions[0];
+          const prevDocWords = computeDocumentStats(d.content).words;
+          const prevVerWords = latestVer ? latestVer.wordCount : prevDocWords;
+          const nextWords = computeDocumentStats(json).words;
+          const editSummary = summarizeContentChange(prevDocWords, nextWords);
+          const elapsed = nowMs - lastAutoVersionAtRef.current;
+          const shouldCheckpoint =
+            (elapsed >= 12000 && JSON.stringify(json) !== JSON.stringify(latestVer?.content || {})) ||
+            Math.abs(nextWords - prevVerWords) >= 8;
+          return {
+            ...d,
+            content: json,
+            editHistory: appendEditHistory(d, editSummary),
+            versions: shouldCheckpoint
+              ? appendEditVersionIfChanged(d, json, 'Auto-saved edit')
+              : d.versions,
+          };
+        });
+        setSaveState('saved');
+      }, 280);
+    },
+    onSelectionUpdate: ({ editor: ed }) => {
+      setEditorTick((t) => t + 1);
+
+      if (ed.isActive('link')) {
+        const href = ed.getAttributes('link').href as string | undefined;
+        if (href) {
+          try {
+            const { from } = ed.state.selection;
+            const coords = ed.view.coordsAtPos(from);
+            setLinkFloating({
+              href,
+              top: coords.bottom + 8,
+              left: Math.min(window.innerWidth - 300, Math.max(16, coords.left)),
+            });
+            return;
+          } catch {
+            // ignore
+          }
+        }
+      }
+      setLinkFloating(null);
+    },
+  });
+
+  // Strict Read-only / Editable Sync
+  useEffect(() => {
+    if (!editor) return;
+    editor.setEditable(mode === 'editing');
+    if (mode !== 'editing') {
+      setCopiedFormat(null);
+      setLinkDialogOpen(false);
+      setImageDialogOpen(false);
+      setPageSetupOpen(false);
+      setHeaderFooterOpen(false);
+    }
+  }, [editor, mode]);
+
+  useEffect(() => {
+    if (!editor) return;
+    editor.view.dom.setAttribute('spellcheck', String(spellcheck));
+  }, [editor, spellcheck]);
+
+  // Sync editor content cleanly when active document changes
+  const lastLoadedDocIdRef = useRef<string>(activeDoc.id);
+  useEffect(() => {
+    if (!editor) return;
+    if (lastLoadedDocIdRef.current !== activeDoc.id) {
+      lastLoadedDocIdRef.current = activeDoc.id;
+      suppressHistoryTrackingRef.current = true;
+      try {
+        editor.commands.setContent(activeDoc.content, { emitUpdate: false });
+        editor.view.dispatch(editor.state.tr.setStoredMarks(null));
+      } finally {
+        suppressHistoryTrackingRef.current = false;
+      }
+      undoStackRef.current = [];
+      redoStackRef.current = [];
+      setHistoryTick((t) => t + 1);
+      setEditorTick((t) => t + 1);
+      setActiveCommentId(null);
+      setPendingCommentRange(null);
+      setLinkFloating(null);
+      setActiveBandEdit(null);
+      setBandOptionsOpen(false);
+      setCopiedFormat(null);
+      setCopiedSheetStyle(null);
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = 0;
+      }
+      if (!sharedDoc) saveActiveDocId(activeDoc.id);
+    }
+  }, [editor, activeDoc.id, activeDoc.content, sharedDoc]);
+
+  // Real-time Cross-Tab BroadcastChannel Sync
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel('cakrawala_docs_sync');
+    broadcastRef.current = channel;
+
+    channel.onmessage = (event) => {
+      const msg = event.data;
+      if (!msg || msg.sender === TAB_ID || msg.type !== 'doc-updated') return;
+      const incoming = msg.doc as DocumentRecord;
+
+      setDocuments((prev) => {
+        const exists = prev.some((d) => d.id === incoming.id);
+        return exists
+          ? prev.map((d) => (d.id === incoming.id ? incoming : d))
+          : [incoming, ...prev];
+      });
+
+      if (incoming.id === activeDocIdRef.current && editor) {
+        const currentJsonStr = JSON.stringify(editor.getJSON());
+        const incomingJsonStr = JSON.stringify(incoming.content);
+        if (currentJsonStr !== incomingJsonStr) {
+          editor.commands.setContent(incoming.content, { emitUpdate: false });
+          setEditorTick((t) => t + 1);
+        }
+      }
+    };
+
+    return () => {
+      channel.close();
+      broadcastRef.current = null;
+    };
+  }, [editor]);
+
+  // Hashchange listener for opening shared links
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = parseShareFromHash(window.location.hash);
+      if (!parsed) {
+        setRestrictedAccess(false);
+        return;
+      }
+      if (parsed.kind === 'portable') {
+        const p = parsed.payload.doc;
+        if (p.share?.generalAccess === 'restricted') {
+          setRestrictedAccess(true);
+          return;
+        }
+        setRestrictedAccess(false);
+        const rec: DocumentRecord = {
+          id: p.id,
+          title: p.title,
+          content: p.content,
+          starred: false,
+          trashed: false,
+          createdAt: p.updatedAt,
+          updatedAt: p.updatedAt,
+          pageSetup: p.pageSetup || structuredClone(DEFAULT_PAGE_SETUP),
+          headerFooter: p.headerFooter || structuredClone(DEFAULT_HEADER_FOOTER),
+          comments: p.comments || [],
+          versions: [],
+          share: p.share,
+        };
+        const m = parsed.payload.mode;
+        setSharedDoc(rec);
+        setSharedAccessLock(m === 'viewing' || m === 'commenting' ? m : null);
+        setMode(m);
+        setOpenTabIds([rec.id]);
+        setActiveTabId(rec.id);
+        if (editor) editor.commands.setContent(rec.content, { emitUpdate: false });
+      } else if (parsed.kind === 'local') {
+        setRestrictedAccess(false);
+        setSharedDoc(null);
+        setActiveDocId(parsed.docId);
+        setOpenTabIds((prev) => (prev.includes(parsed.docId) ? prev : [...prev, parsed.docId]));
+        setActiveTabId(parsed.docId);
+        setSharedAccessLock(
+          parsed.mode === 'viewing' || parsed.mode === 'commenting' ? parsed.mode : null
+        );
+        setMode(parsed.mode);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [editor]);
+
+  // Format Painter mouseup application
+  useEffect(() => {
+    if (!copiedFormat || !editor || mode !== 'editing') return;
+    const dom = editor.view.dom;
+    const handleMouseUp = () => {
+      const { from, to } = editor.state.selection;
+      if (to <= from) return;
+      const chain = editor.chain().focus();
+      if (copiedFormat.bold) chain.setBold();
+      else chain.unsetBold();
+      if (copiedFormat.italic) chain.setItalic();
+      else chain.unsetItalic();
+      if (copiedFormat.underline) chain.setUnderline();
+      else chain.unsetUnderline();
+      if (copiedFormat.strike) chain.setStrike();
+      else chain.unsetStrike();
+      if (copiedFormat.code) chain.setCode();
+      else chain.unsetCode();
+      if (copiedFormat.color) chain.setColor(copiedFormat.color);
+      else chain.unsetColor();
+      if (copiedFormat.fontFamily) chain.setFontFamily(copiedFormat.fontFamily);
+      else chain.unsetFontFamily();
+      if (copiedFormat.fontSize) chain.setFontSize(copiedFormat.fontSize);
+      else chain.unsetFontSize();
+      if (copiedFormat.highlight) chain.setHighlight({ color: copiedFormat.highlight });
+      else chain.unsetHighlight();
+      chain.run();
+      setCopiedFormat(null);
+      notify('Applied copied formatting');
+    };
+    dom.addEventListener('mouseup', handleMouseUp);
+    return () => dom.removeEventListener('mouseup', handleMouseUp);
+  }, [copiedFormat, editor, mode, notify]);
+
+  // Sync Pagination Config with active Paper Size, Orientation, Margins, Header/Footer & Zoom
+  const { effectivePadTopPx, effectivePadBottomPx, headerBandHeightPx, footerBandHeightPx } = useMemo(() => {
+    const isSheet = activeDoc.docKind === 'spreadsheet';
+    const isPpt = activeDoc.docKind === 'presentation';
+    if (isSheet) {
+      return { effectivePadTopPx: 0, effectivePadBottomPx: 0, headerBandHeightPx: 0, footerBandHeightPx: 0 };
+    }
+    const orientedDims = resolveOrientedDimensions(activeDoc.pageSetup);
+    const scaleFactor = zoom / 100;
+    const minH = activeDoc.pageSetup.pageless ? 680 : Math.round(orientedDims.heightPx * scaleFactor);
+    const baseTop = Math.round(activeDoc.pageSetup.margins.top * 96 * scaleFactor);
+    const baseBottom = Math.round(activeDoc.pageSetup.margins.bottom * 96 * scaleFactor);
+
+    const hBandH = Math.max(52, Math.min(92, Math.round(Math.max(baseTop * 0.85, minH * 0.052))));
+    const fBandH = Math.max(52, Math.min(92, Math.round(Math.max(baseBottom * 0.85, minH * 0.052))));
+
+    if (isPpt) {
+      return {
+        effectivePadTopPx: baseTop,
+        effectivePadBottomPx: baseBottom,
+        headerBandHeightPx: hBandH,
+        footerBandHeightPx: fBandH,
+      };
+    }
+
+    const hf = activeDoc.headerFooter;
+    const hasHeaderTxt = Boolean(resolveUnifiedBand(hf, 'header', 1).text.trim());
+    const hasHeaderNum = Boolean(hf.showPageNumbers && hf.pageNumberPosition === 'header');
+    const isEditHeader = mode === 'editing' && activeBandEdit?.pos === 'header';
+    const headerVisibleOrEditing = hasHeaderTxt || hasHeaderNum || hf.showHeader || isEditHeader;
+
+    const hasFooterTxt = Boolean(resolveUnifiedBand(hf, 'footer', 1).text.trim());
+    const hasFooterNum = Boolean(hf.showPageNumbers && hf.pageNumberPosition === 'footer');
+    const isEditFooter = mode === 'editing' && activeBandEdit?.pos === 'footer';
+    const footerVisibleOrEditing = hasFooterTxt || hasFooterNum || hf.showFooter || isEditFooter;
+
+    const computedTop = headerVisibleOrEditing
+      ? Math.max(baseTop, hBandH + (isEditHeader ? 42 : 12))
+      : activeDoc.pageSetup.marginPreset === 'normal'
+      ? Math.round(22 * scaleFactor)
+      : baseTop;
+    const computedBottom = footerVisibleOrEditing
+      ? Math.max(baseBottom, fBandH + (isEditFooter ? 42 : 12))
+      : baseBottom;
+
+    return {
+      effectivePadTopPx: computedTop,
+      effectivePadBottomPx: computedBottom,
+      headerBandHeightPx: hBandH,
+      footerBandHeightPx: fBandH,
+    };
+  }, [activeDoc, zoom, mode, activeBandEdit]);
+
+  useEffect(() => {
+    if (!editor || isWelcomeActive) return;
+    const isSheet = activeDoc.docKind === 'spreadsheet';
+    if (activeDoc.pageSetup.pageless || isSheet) {
+      setMeasuredPageCount(1);
+    }
+    const orientedDims = resolveOrientedDimensions(activeDoc.pageSetup);
+    const baseHeight = orientedDims.heightPx;
+    const scaleFactor = zoom / 100;
+    const scaledPageHeight = Math.round(baseHeight * scaleFactor);
+
+    const rafId = window.requestAnimationFrame(() => {
+      editor.commands.updatePaginationConfig({
+        enabled: !activeDoc.pageSetup.pageless && !isSheet,
+        pageHeightPx: scaledPageHeight,
+        padTopPx: effectivePadTopPx,
+        padBottomPx: effectivePadBottomPx,
+        pageGapPx: 20,
+      });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [
+    editor,
+    isWelcomeActive,
+    activeDoc.id,
+    activeDoc.docKind,
+    activeDoc.pageSetup,
+    zoom,
+    effectivePadTopPx,
+    effectivePadBottomPx,
+  ]);
+
+  // Comment Workflow
+  const handleStartComment = useCallback(() => {
+    if (!editor || mode === 'viewing' || isWelcomeActive) return;
+    const { from, to } = editor.state.selection;
+    const quote = to > from ? editor.state.doc.textBetween(from, to, ' ').trim() : '';
+    setPendingCommentRange({ from, to, quote });
+    setRightPanel('comments');
+  }, [editor, mode, isWelcomeActive]);
+
+  const recordPageSetupHistory = useCallback((before: PageSetup, after: PageSetup) => {
+    if (JSON.stringify(before) === JSON.stringify(after)) return;
+    undoStackRef.current.push({
+      kind: 'pageSetup',
+      before: structuredClone(before),
+      after: structuredClone(after),
+    });
+    if (undoStackRef.current.length > 100) undoStackRef.current.shift();
+    redoStackRef.current = [];
+    setHistoryTick((t) => t + 1);
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    if (!editor || mode !== 'editing' || isWelcomeActive) return;
+    const stack = undoStackRef.current;
+    if (stack.length > 0) {
+      const action = stack.pop()!;
+      redoStackRef.current.push(action);
+      setHistoryTick((t) => t + 1);
+      if (action.kind === 'pageSetup') {
+        updateActiveDoc((d) => ({ ...d, pageSetup: structuredClone(action.before) }));
+      } else {
+        suppressHistoryTrackingRef.current = true;
+        try {
+          editor.chain().focus().undo().run();
+        } finally {
+          suppressHistoryTrackingRef.current = false;
+        }
+      }
+      return;
+    }
+    if (editor.can().undo()) {
+      suppressHistoryTrackingRef.current = true;
+      try {
+        editor.chain().focus().undo().run();
+      } finally {
+        suppressHistoryTrackingRef.current = false;
+      }
+    }
+  }, [editor, mode, isWelcomeActive, updateActiveDoc]);
+
+  const handleRedo = useCallback(() => {
+    if (!editor || mode !== 'editing' || isWelcomeActive) return;
+    const rStack = redoStackRef.current;
+    if (rStack.length > 0) {
+      const action = rStack.pop()!;
+      undoStackRef.current.push(action);
+      setHistoryTick((t) => t + 1);
+      if (action.kind === 'pageSetup') {
+        updateActiveDoc((d) => ({ ...d, pageSetup: structuredClone(action.after) }));
+      } else {
+        suppressHistoryTrackingRef.current = true;
+        try {
+          editor.chain().focus().redo().run();
+        } finally {
+          suppressHistoryTrackingRef.current = false;
+        }
+      }
+      return;
+    }
+    if (editor.can().redo()) {
+      suppressHistoryTrackingRef.current = true;
+      try {
+        editor.chain().focus().redo().run();
+      } finally {
+        suppressHistoryTrackingRef.current = false;
+      }
+    }
+  }, [editor, mode, isWelcomeActive, updateActiveDoc]);
+
+  // Flush pending editor edits & create session version snapshot
+  const flushActiveSessionEdits = useCallback(() => {
+    if (isWelcomeActive || !editor || mode !== 'editing' || sharedDoc) return;
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const liveJson = editor.getJSON();
+    updateActiveDoc((d) => ({
+      ...d,
+      content: liveJson,
+      versions: appendEditVersionIfChanged(d, liveJson, 'Edited in session'),
+    }));
+    setSaveState('saved');
+  }, [isWelcomeActive, editor, mode, sharedDoc, updateActiveDoc, appendEditVersionIfChanged]);
+
+  const resetSettingsForNewDocument = useCallback(() => {
+    setZoom(100);
+    setDarkPaper(false);
+    setShowRuler(true);
+    setSpellcheck(true);
+    setFocusMode(false);
+    setCopiedFormat(null);
+    setCopiedSheetStyle(null);
+    setActiveBandEdit(null);
+    setBandOptionsOpen(false);
+    setFindOpen(false);
+    setPageSetupOpen(false);
+    setHeaderFooterOpen(false);
+    setPendingCommentRange(null);
+    setActiveCommentId(null);
+    setSheetSelection({ anchorRow: 0, anchorCol: 0, focusRow: 0, focusCol: 0 });
+    if (editor) {
+      try {
+        editor.view.dispatch(editor.state.tr.setStoredMarks(null));
+      } catch {
+        // ignore if view unmounted
+      }
+    }
+  }, [editor]);
+
+  // Document Operations
+  const createFromTemplate = useCallback(
+    (tpl: DocumentTemplate, generatedOverride?: { title: string; content: JSONContent }) => {
+      flushActiveSessionEdits();
+      resetSettingsForNewDocument();
+      const created = createDocumentFromTemplate(tpl);
+      if (!tpl.pageSetup) {
+        created.pageSetup = structuredClone(DEFAULT_PAGE_SETUP);
+      }
+      if (!tpl.headerFooter) {
+        created.headerFooter = structuredClone(DEFAULT_HEADER_FOOTER);
+      }
+      if (generatedOverride) {
+        created.title = generatedOverride.title;
+        created.content = structuredClone(generatedOverride.content);
+        created.versions = [
+          createVersionSnapshot(
+            created,
+            `Generated with Groq AI (${tpl.name})`,
+            'Generated automatically via Groq AI'
+          ),
+        ];
+      }
+      setSharedDoc(null);
+      setSharedAccessLock(null);
+      setRestrictedAccess(false);
+      if (window.location.hash) window.location.hash = '';
+      setDocuments((prev) => {
+        const next = [created, ...prev];
+        saveDocuments(next);
+        return next;
+      });
+      lastAutoVersionAtRef.current = Date.now();
+      setMode('editing');
+      activateTab(created.id);
+      notify(`Created "${created.title}"`);
+    },
+    [flushActiveSessionEdits, resetSettingsForNewDocument, activateTab, notify]
+  );
+
+  const handlePickTemplate = useCallback(
+    (tpl: DocumentTemplate) => {
+      if (tpl.id === 'blank') {
+        createFromTemplate(tpl);
+      } else {
+        setPendingAiTemplate(tpl);
+      }
+    },
+    [createFromTemplate]
+  );
+
+  const handleSelectDoc = useCallback(
+    (id: string) => {
+      if (id !== activeDocId) {
+        flushActiveSessionEdits();
+      }
+      setSharedDoc(null);
+      setSharedAccessLock(null);
+      setRestrictedAccess(false);
+      if (window.location.hash) window.location.hash = '';
+      lastAutoVersionAtRef.current = Date.now();
+      setMode('editing');
+      activateTab(id);
+    },
+    [activeDocId, flushActiveSessionEdits, activateTab]
+  );
+
+  const handleCloseTab = useCallback(
+    (tabId: string) => {
+      if (tabId === activeDocId && tabId !== WELCOME_TAB_ID) {
+        flushActiveSessionEdits();
+      }
+      setOpenTabIds((prev) => {
+        const idx = prev.indexOf(tabId);
+        const remaining = prev.filter((id) => id !== tabId);
+
+        if (remaining.length === 0) {
+          if (sharedDoc) {
+            return prev;
+          }
+          setActiveTabId(WELCOME_TAB_ID);
+          return [WELCOME_TAB_ID];
+        }
+
+        if (activeTabId === tabId) {
+          const fallback = remaining[Math.max(0, idx - 1)] || remaining[0];
+          if (fallback !== WELCOME_TAB_ID) {
+            setActiveDocId(fallback);
+          }
+          setActiveTabId(fallback);
+        }
+        return remaining;
+      });
+    },
+    [activeDocId, activeTabId, flushActiveSessionEdits, sharedDoc]
+  );
+
+  const handleOpenSearchMatch = useCallback(
+    (docId: string, searchQuery: string) => {
+      handleSelectDoc(docId);
+      setTimeout(() => {
+        setFindWithReplace(false);
+        setFindOpen(true);
+        if (editor && searchQuery.trim()) {
+          editor.commands.setSearchTerm(searchQuery.trim());
+        }
+      }, 60);
+    },
+    [handleSelectDoc, editor]
+  );
+
+  const handleRestoreVersionAndOpen = useCallback(
+    (docId: string, versionId: string) => {
+      flushActiveSessionEdits();
+      const targetDoc = documents.find((d) => d.id === docId);
+      const targetVer = targetDoc?.versions.find((v) => v.id === versionId);
+      if (!targetDoc || !targetVer) return;
+      const backup = createVersionSnapshot(
+        targetDoc,
+        'Auto-backup before restore',
+        `Saved before restoring “${targetVer.name || 'previous version'}”`
+      );
+      const restoredContent = structuredClone(targetVer.content);
+      setDocuments((prev) => {
+        const next = prev.map((d) =>
+          d.id === docId
+            ? {
+                ...d,
+                title: targetVer.title,
+                content: restoredContent,
+                updatedAt: new Date().toISOString(),
+                versions: [backup, ...d.versions].slice(0, 50),
+              }
+            : d
+        );
+        saveDocuments(next);
+        return next;
+      });
+      lastLoadedDocIdRef.current = docId;
+      if (editor) {
+        editor.commands.setContent(restoredContent, { emitUpdate: false });
+      }
+      setMode('editing');
+      activateTab(docId);
+      setEditorTick((t) => t + 1);
+      notify(`Restored "${targetVer.name || 'selected version'}"`);
+    },
+    [documents, editor, flushActiveSessionEdits, activateTab, notify]
+  );
+
+  const handleDuplicateDoc = useCallback(
+    (id: string) => {
+      flushActiveSessionEdits();
+      const target = documents.find((d) => d.id === id);
+      if (!target) return;
+      const copy = duplicateDocumentRecord(target);
+      setDocuments((prev) => {
+        const next = [copy, ...prev];
+        saveDocuments(next);
+        return next;
+      });
+      setMode('editing');
+      activateTab(copy.id);
+      notify(`Created "${copy.title}"`);
+    },
+    [documents, flushActiveSessionEdits, activateTab, notify]
+  );
+
+  const handleTrashDoc = useCallback(
+    (id: string) => {
+      const nonTrashed = documents.filter((d) => !d.trashed && d.id !== id);
+      setDocuments((prev) => {
+        const next = prev.map((d) => (d.id === id ? { ...d, trashed: true } : d));
+        saveDocuments(next);
+        return next;
+      });
+
+      setOpenTabIds((prev) => {
+        const remaining = prev.filter((tid) => tid !== id);
+        if (remaining.length === 0) {
+          if (nonTrashed.length > 0) {
+            setActiveDocId(nonTrashed[0].id);
+            setActiveTabId(nonTrashed[0].id);
+            return [WELCOME_TAB_ID, nonTrashed[0].id];
+          }
+          setActiveTabId(WELCOME_TAB_ID);
+          return [WELCOME_TAB_ID];
+        }
+        if (activeTabId === id) {
+          const fallback = remaining[remaining.length - 1];
+          if (fallback !== WELCOME_TAB_ID) setActiveDocId(fallback);
+          setActiveTabId(fallback);
+        }
+        return remaining;
+      });
+
+      if (activeDocId === id && nonTrashed.length > 0) {
+        setActiveDocId(nonTrashed[0].id);
+      }
+      notify('Moved document to Trash');
+    },
+    [documents, activeDocId, activeTabId, notify]
+  );
+
+  const handleImportChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      flushActiveSessionEdits();
+      notify(`Importing "${file.name}"…`);
+      const { importDocumentFile } = await import('./utils/importFiles');
+      const result = await importDocumentFile(file);
+
+      let newDoc: DocumentRecord;
+      if (result.record) {
+        newDoc = result.record;
+      } else {
+        newDoc = createDocumentFromTemplate(DOCUMENT_TEMPLATES[0]);
+        newDoc.title = result.title;
+        newDoc.content = result.content;
+        if (result.pageSetup) newDoc.pageSetup = result.pageSetup;
+        if (result.headerFooter) newDoc.headerFooter = result.headerFooter;
+        newDoc.versions = [
+          createVersionSnapshot(newDoc, `Imported “${file.name}”`, 'Imported from file'),
+        ];
+      }
+
+      setSharedDoc(null);
+      setSharedAccessLock(null);
+      setRestrictedAccess(false);
+      if (window.location.hash) window.location.hash = '';
+      setDocuments((prev) => {
+        const next = [newDoc, ...prev];
+        saveDocuments(next);
+        return next;
+      });
+      lastAutoVersionAtRef.current = Date.now();
+      setMode('editing');
+      activateTab(newDoc.id);
+
+      if (!newDoc.pageSetup.pageless && scrollContainerRef.current) {
+        const orientedDims = resolveOrientedDimensions(newDoc.pageSetup);
+        const targetW = orientedDims.widthPx;
+        const availW = Math.max(480, scrollContainerRef.current.clientWidth - 64);
+        if (targetW > availW) {
+          const fit = Math.max(50, Math.floor(((availW / targetW) * 100) / 5) * 5);
+          setZoom(fit);
+        } else {
+          setZoom(100);
+        }
+      }
+
+      notify(`Imported "${file.name}" preserving layout`);
+    } catch (err: any) {
+      console.error(err);
+      notify(err?.message || 'Failed to import file');
+    }
+  };
+
+  const handleJumpToPos = useCallback(
+    (pos: number) => {
+      if (!editor) return;
+      if (isWelcomeActive) activateTab(activeDoc.id);
+      const safePos = Math.min(Math.max(1, pos + 1), Math.max(1, editor.state.doc.content.size - 1));
+      editor.chain().focus().setTextSelection(safePos).run();
+      try {
+        const domInfo = editor.view.domAtPos(safePos);
+        const el =
+          domInfo.node instanceof HTMLElement ? domInfo.node : domInfo.node.parentElement;
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch {
+        // ignore
+      }
+    },
+    [editor, isWelcomeActive, activeDoc.id, activateTab]
+  );
+
+  const handleSubmitNewComment = (text: string) => {
+    if (!editor || !pendingCommentRange || mode === 'viewing') return;
+    const cid = generateId('cmt');
+    if (pendingCommentRange.to > pendingCommentRange.from) {
+      editor
+        .chain()
+        .focus()
+        .setTextSelection({ from: pendingCommentRange.from, to: pendingCommentRange.to })
+        .setComment(cid)
+        .run();
+    }
+    const newComment: DocumentComment = {
+      id: cid,
+      quote: pendingCommentRange.quote,
+      author: getLocalAuthorName(),
+      authorColor: '#2563EB',
+      content: text,
+      createdAt: new Date().toISOString(),
+      resolved: false,
+      replies: [],
+    };
+    const json = editor.getJSON();
+    updateActiveDoc((d) => ({
+      ...d,
+      content: json,
+      comments: [newComment, ...d.comments],
+    }));
+    setPendingCommentRange(null);
+    setActiveCommentId(cid);
+  };
+
+  const handleSelectComment = (commentId: string) => {
+    setActiveCommentId(commentId);
+    if (!editor) return;
+    let foundPos: number | null = null;
+    editor.state.doc.descendants((node, pos) => {
+      if (foundPos !== null) return false;
+      if (node.marks.some((m) => m.type.name === 'comment' && m.attrs.commentId === commentId)) {
+        foundPos = pos;
+        return false;
+      }
+      return true;
+    });
+    if (foundPos !== null) {
+      try {
+        const domAtPos = editor.view.domAtPos(foundPos);
+        const el =
+          domAtPos.node instanceof HTMLElement
+            ? domAtPos.node
+            : domAtPos.node.parentElement;
+        const span = el?.closest(`[data-comment-id="${commentId}"]`) || el;
+        span?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        span?.classList.add('comment-active-flash');
+        setTimeout(() => span?.classList.remove('comment-active-flash'), 1200);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  // Export & Actions
+  const getLiveDocForExport = (): DocumentRecord => ({
+    ...activeDoc,
+    content:
+      activeDoc.docKind === 'spreadsheet' && activeDoc.spreadsheet
+        ? spreadsheetToJsonTable(activeDoc.spreadsheet)
+        : editor
+        ? editor.getJSON()
+        : activeDoc.content,
+  });
+
+  const handleDownloadDocx = async () => {
+    try {
+      notify('Generating Word document (.docx)…');
+      const { exportAsDocx } = await import('./utils/exportDocx');
+      await exportAsDocx(getLiveDocForExport());
+      notify('Downloaded .docx');
+    } catch (err) {
+      console.error(err);
+      notify('Could not generate .docx file');
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    try {
+      notify('Generating vector PDF…');
+      const { exportAsPdf } = await import('./utils/exportPdf');
+      await exportAsPdf(getLiveDocForExport());
+      notify('Downloaded .pdf');
+    } catch (err) {
+      console.error(err);
+      notify('Could not generate .pdf file');
+    }
+  };
+
+  const handleDownloadPptx = async () => {
+    try {
+      notify('Generating PowerPoint slides (.pptx)…');
+      const { exportAsPptx } = await import('./utils/exportPptx');
+      await exportAsPptx(getLiveDocForExport());
+      notify('Downloaded .pptx');
+    } catch (err) {
+      console.error(err);
+      notify('Could not generate .pptx file');
+    }
+  };
+
+  const handleDownloadCsv = () => {
+    exportAsCsv(getLiveDocForExport());
+    notify('Downloaded .csv');
+  };
+
+  const handleCreateFormat = useCallback(
+    (kind: DocumentKind) => {
+      flushActiveSessionEdits();
+      resetSettingsForNewDocument();
+      const preset = createStarterFormatTemplate(kind);
+      const created = createDocumentFromTemplate(DOCUMENT_TEMPLATES[0]);
+      created.title = preset.title;
+      created.docKind = preset.docKind;
+      created.content = structuredClone(preset.content);
+      created.headerFooter = structuredClone(DEFAULT_HEADER_FOOTER);
+      created.pageSetup = preset.pageSetup
+        ? structuredClone(preset.pageSetup)
+        : structuredClone(DEFAULT_PAGE_SETUP);
+      if (preset.spreadsheet) created.spreadsheet = structuredClone(preset.spreadsheet);
+      created.versions = [
+        createVersionSnapshot(created, `Created ${kind}`, 'New workspace file'),
+      ];
+      setSharedDoc(null);
+      setSharedAccessLock(null);
+      setRestrictedAccess(false);
+      if (window.location.hash) window.location.hash = '';
+      setDocuments((prev) => {
+        const next = [created, ...prev];
+        saveDocuments(next);
+        return next;
+      });
+      lastAutoVersionAtRef.current = Date.now();
+      setMode('editing');
+      activateTab(created.id);
+      notify(`Created "${created.title}"`);
+    },
+    [flushActiveSessionEdits, resetSettingsForNewDocument, activateTab, notify]
+  );
+
+  const handleToggleFormatPainter = () => {
+    if (!editor || mode !== 'editing') return;
+    if (copiedFormat) {
+      setCopiedFormat(null);
+      return;
+    }
+    const ts = editor.getAttributes('textStyle') || {};
+    const hl = editor.getAttributes('highlight') || {};
+    setCopiedFormat({
+      bold: editor.isActive('bold'),
+      italic: editor.isActive('italic'),
+      underline: editor.isActive('underline'),
+      strike: editor.isActive('strike'),
+      code: editor.isActive('code'),
+      color: ts.color || null,
+      fontFamily: ts.fontFamily || null,
+      fontSize: ts.fontSize || null,
+      highlight: hl.color || null,
+    });
+    notify('Format copied — select target text to apply');
+  };
+
+  const handleToggleLeftView = useCallback(
+    (view: ActivityView) => {
+      if (focusMode) setFocusMode(false);
+      if (leftSidebarOpen && leftSidebarView === view) {
+        setLeftSidebarOpen(false);
+      } else {
+        setLeftSidebarView(view);
+        setLeftSidebarOpen(true);
+      }
+    },
+    [focusMode, leftSidebarOpen, leftSidebarView]
+  );
+
+  const handleToggleRightPanel = useCallback(
+    (tab: RightInspectorTab = 'inspector') => {
+      if (focusMode) setFocusMode(false);
+      setRightPanel((prev) => (prev === tab ? null : tab));
+    },
+    [focusMode]
+  );
+
+  const handleInsertSnippet = useCallback(
+    (snippet: DocumentSnippet) => {
+      if (!editor || mode !== 'editing') return;
+      if (isWelcomeActive) activateTab(activeDoc.id);
+      editor.chain().focus().insertContent(structuredClone(snippet.content)).run();
+      notify(`Inserted "${snippet.name}"`);
+    },
+    [editor, mode, isWelcomeActive, activateTab, activeDoc.id, notify]
+  );
+
+  const openCommandPaletteWith = useCallback((prefix: '' | '>' | '@' = '') => {
+    setCommandPalettePrefix(prefix);
+    setCommandPaletteOpen(true);
+  }, []);
+
+  // Global Keyboard Shortcuts (capture phase)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+
+      if (e.altKey && !mod && e.key === '/') {
+        e.preventDefault();
+        e.stopPropagation();
+        openCommandPaletteWith('>');
+        return;
+      }
+
+      if (e.altKey && !mod && key === 'w') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleCloseTab(activeTabId);
+        return;
+      }
+
+      if (!mod) return;
+
+      const targetEl = e.target instanceof Element ? e.target : null;
+      const inExternalInput =
+        Boolean(targetEl?.closest('input, textarea')) && !targetEl?.closest('.ProseMirror');
+
+      if (!inExternalInput && mode === 'editing' && !isWelcomeActive) {
+        if (key === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          handleUndo();
+          return;
+        }
+        if (key === 'y' || (key === 'z' && e.shiftKey)) {
+          e.preventDefault();
+          e.stopPropagation();
+          handleRedo();
+          return;
+        }
+      }
+
+      if (e.altKey && key === 'n') {
+        e.preventDefault();
+        e.stopPropagation();
+        createFromTemplate(DOCUMENT_TEMPLATES[0]);
+      } else if (e.shiftKey && key === 'p') {
+        e.preventDefault();
+        e.stopPropagation();
+        openCommandPaletteWith('>');
+      } else if (key === 'p' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        openCommandPaletteWith('');
+      } else if (e.shiftKey && key === 'o') {
+        e.preventDefault();
+        e.stopPropagation();
+        openCommandPaletteWith('@');
+      } else if (e.shiftKey && key === 'b') {
+        e.preventDefault();
+        e.stopPropagation();
+        setLeftSidebarOpen((v) => !v);
+      } else if (e.shiftKey && key === 'e') {
+        e.preventDefault();
+        e.stopPropagation();
+        setLeftSidebarView('explorer');
+        setLeftSidebarOpen(true);
+      } else if (e.shiftKey && key === 'f') {
+        e.preventDefault();
+        e.stopPropagation();
+        setLeftSidebarView('search');
+        setLeftSidebarOpen(true);
+      } else if (key === 'j') {
+        e.preventDefault();
+        e.stopPropagation();
+        setBottomPanelOpen((v) => !v);
+      } else if (key === ',' && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        setSettingsOpen((v) => !v);
+      } else if (key === 'f' && !e.shiftKey && !isWelcomeActive) {
+        e.preventDefault();
+        e.stopPropagation();
+        setFindWithReplace(false);
+        setFindOpen(true);
+      } else if (key === 'h' && mode === 'editing' && !isWelcomeActive) {
+        e.preventDefault();
+        e.stopPropagation();
+        setFindWithReplace(true);
+        setFindOpen(true);
+      } else if (key === 'k' && mode === 'editing' && !isWelcomeActive) {
+        e.preventDefault();
+        e.stopPropagation();
+        setLinkDialogOpen(true);
+      } else if (key === 's' && !isWelcomeActive) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (editor && mode === 'editing') {
+          const json = editor.getJSON();
+          const snap = createVersionSnapshot({ ...activeDoc, content: json }, 'Manual save (Ctrl+S)');
+          updateActiveDoc((d) => ({
+            ...d,
+            content: json,
+            editHistory: appendEditHistory(d, 'Manual checkpoint (Ctrl+S)'),
+            versions: [snap, ...d.versions].slice(0, 40),
+          }));
+          setSaveState('saved');
+          notify('Saved & created version snapshot');
+        }
+      } else if (e.shiftKey && key === 'c' && !isWelcomeActive) {
+        e.preventDefault();
+        e.stopPropagation();
+        setWordCountOpen(true);
+      } else if (e.altKey && key === 'm' && mode !== 'viewing' && !isWelcomeActive) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleStartComment();
+      } else if (key === '/') {
+        e.preventDefault();
+        e.stopPropagation();
+        setShortcutsOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [
+    editor,
+    mode,
+    isWelcomeActive,
+    activeTabId,
+    activeDoc,
+    sharedAccessLock,
+    updateActiveDoc,
+    notify,
+    handleStartComment,
+    handleUndo,
+    handleRedo,
+    handleCloseTab,
+    createFromTemplate,
+    openCommandPaletteWith,
+  ]);
+
+  // Sash Resize Handler
+  const startSashResize = useCallback(
+    (target: 'left' | 'right' | 'bottom', e: React.MouseEvent) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const initLeft = leftSidebarWidth;
+      const initRight = rightSidebarWidth;
+      const initBottom = bottomPanelHeight;
+      setDraggingSash(target);
+
+      const onMove = (ev: MouseEvent) => {
+        if (target === 'left') {
+          setLeftSidebarWidth(Math.min(420, Math.max(210, initLeft + (ev.clientX - startX))));
+        } else if (target === 'right') {
+          setRightSidebarWidth(Math.min(440, Math.max(250, initRight - (ev.clientX - startX))));
+        } else {
+          setBottomPanelHeight(Math.min(420, Math.max(140, initBottom - (ev.clientY - startY))));
+        }
+      };
+      const onUp = () => {
+        setDraggingSash(null);
+        window.removeEventListener('mousemove', onMove);
+        window.removeEventListener('mouseup', onUp);
+      };
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    },
+    [leftSidebarWidth, rightSidebarWidth, bottomPanelHeight]
+  );
+
+  const canDownload = !sharedAccessLock || activeDoc.share.allowDownload;
+
+  const activeSpreadsheetData = useMemo(
+    () => ensureSpreadsheetData(activeDoc.spreadsheet, activeDoc.content),
+    [activeDoc.spreadsheet, activeDoc.content]
+  );
+
+  const updateSpreadsheetData = useCallback(
+    (updater: (prev: SpreadsheetData) => SpreadsheetData) => {
+      if (mode !== 'editing') return;
+      updateActiveDoc((doc) => {
+        const cur = ensureSpreadsheetData(doc.spreadsheet, doc.content);
+        const nextSheet = updater(cur);
+        return {
+          ...doc,
+          spreadsheet: nextSheet,
+        };
+      });
+    },
+    [mode, updateActiveDoc]
+  );
+
+  const handleSheetStyle = useCallback(
+    (patch: Partial<SpreadsheetCellStyle>) => {
+      const r1 = Math.min(sheetSelection.anchorRow, sheetSelection.focusRow);
+      const r2 = Math.max(sheetSelection.anchorRow, sheetSelection.focusRow);
+      const c1 = Math.min(sheetSelection.anchorCol, sheetSelection.focusCol);
+      const c2 = Math.max(sheetSelection.anchorCol, sheetSelection.focusCol);
+      updateSpreadsheetData((prev) => {
+        const nextCells = { ...prev.cells };
+        for (let r = r1; r <= r2; r++) {
+          for (let c = c1; c <= c2; c++) {
+            const k = cellKey(r, c);
+            const cur = nextCells[k] || { raw: '' };
+            nextCells[k] = {
+              ...cur,
+              style: { ...(cur.style || {}), ...patch },
+            };
+          }
+        }
+        return { ...prev, cells: nextCells };
+      });
+    },
+    [sheetSelection, updateSpreadsheetData]
+  );
+
+  const handleSheetFormula = useCallback(
+    (fn: 'SUM' | 'AVERAGE' | 'COUNT' | 'MIN' | 'MAX') => {
+      const { anchorRow, anchorCol, focusRow, focusCol } = sheetSelection;
+      const colLet = colIndexToLetters(anchorCol);
+      const targetRange =
+        anchorRow !== focusRow || anchorCol !== focusCol
+          ? `${formatA1Ref(Math.min(anchorRow, focusRow), Math.min(anchorCol, focusCol))}:${formatA1Ref(Math.max(anchorRow, focusRow), Math.max(anchorCol, focusCol))}`
+          : anchorRow > 0
+          ? `${colLet}1:${colLet}${anchorRow}`
+          : `${colLet}2:${colLet}10`;
+      const targetRow = anchorRow !== focusRow ? Math.max(anchorRow, focusRow) + 1 : anchorRow;
+      updateSpreadsheetData((prev) => ({
+        ...prev,
+        cells: {
+          ...prev.cells,
+          [cellKey(targetRow, anchorCol)]: {
+            ...(prev.cells[cellKey(targetRow, anchorCol)] || {}),
+            raw: `=${fn}(${targetRange})`,
+          },
+        },
+      }));
+      setSheetSelection({
+        anchorRow: targetRow,
+        anchorCol,
+        focusRow: targetRow,
+        focusCol: anchorCol,
+      });
+      notify(`Inserted =${fn}(${targetRange})`);
+    },
+    [sheetSelection, updateSpreadsheetData, notify]
+  );
+
+  const handleSheetSort = useCallback(
+    (dir: 'asc' | 'desc') => {
+      const sortCol = sheetSelection.anchorCol;
+      updateSpreadsheetData((prev) => {
+        let maxR = -1;
+        for (const [k, cell] of Object.entries(prev.cells)) {
+          if (!cell.raw.trim()) continue;
+          const r = Number(k.split(':')[0]);
+          if (r > maxR) maxR = r;
+        }
+        if (maxR <= 0) return prev;
+        const startRow = prev.frozenRows === 1 ? 1 : 0;
+        const rowIndices = Array.from({ length: maxR - startRow + 1 }, (_, i) => startRow + i);
+        rowIndices.sort((ra, rb) => {
+          const va = evaluateCellDisplay(prev, ra, sortCol);
+          const vb = evaluateCellDisplay(prev, rb, sortCol);
+          if (!va && vb) return 1;
+          if (va && !vb) return -1;
+          const na = Number(va.replace(/[^0-9.-]/g, ''));
+          const nb = Number(vb.replace(/[^0-9.-]/g, ''));
+          const cmp =
+            va !== '' && vb !== '' && Number.isFinite(na) && Number.isFinite(nb)
+              ? na - nb
+              : va.localeCompare(vb, undefined, { numeric: true });
+          return dir === 'asc' ? cmp : -cmp;
+        });
+
+        const nextCells: typeof prev.cells = {};
+        for (const [k, v] of Object.entries(prev.cells)) {
+          const r = Number(k.split(':')[0]);
+          if (r < startRow || r > maxR) nextCells[k] = v;
+        }
+        rowIndices.forEach((origRow, i) => {
+          const destRow = startRow + i;
+          for (let c = 0; c < prev.colCount; c++) {
+            const cell = prev.cells[cellKey(origRow, c)];
+            if (cell) nextCells[cellKey(destRow, c)] = cell;
+          }
+        });
+        return { ...prev, cells: nextCells };
+      });
+      notify(`Sorted column ${colIndexToLetters(sortCol)} (${dir === 'asc' ? 'A→Z' : 'Z→A'})`);
+    },
+    [sheetSelection.anchorCol, updateSpreadsheetData, notify]
+  );
+
+  const handleSheetMergeCells = useCallback(
+    (unmerge = false) => {
+      const r1 = Math.min(sheetSelection.anchorRow, sheetSelection.focusRow);
+      const r2 = Math.max(sheetSelection.anchorRow, sheetSelection.focusRow);
+      const c1 = Math.min(sheetSelection.anchorCol, sheetSelection.focusCol);
+      const c2 = Math.max(sheetSelection.anchorCol, sheetSelection.focusCol);
+      updateSpreadsheetData((prev) => {
+        const existing = prev.merges || [];
+        const filtered = existing.filter(
+          (m) => m.r2 < r1 || m.r1 > r2 || m.c2 < c1 || m.c1 > c2
+        );
+        if (unmerge || (r1 === r2 && c1 === c2)) {
+          return { ...prev, merges: filtered };
+        }
+        return {
+          ...prev,
+          merges: [...filtered, { r1, c1, r2, c2 }],
+        };
+      });
+      notify(unmerge ? 'Sel dipisahkan' : 'Sel digabungkan');
+    },
+    [sheetSelection, updateSpreadsheetData, notify]
+  );
+
+  const handleToggleSheetFormatPainter = useCallback(() => {
+    if (mode !== 'editing') return;
+    if (copiedSheetStyle) {
+      setCopiedSheetStyle(null);
+      return;
+    }
+    const anchor =
+      activeSpreadsheetData.cells[cellKey(sheetSelection.anchorRow, sheetSelection.anchorCol)];
+    setCopiedSheetStyle({ ...(anchor?.style || {}) });
+    notify('Format sel disalin — klik sel tujuan untuk menerapkan');
+  }, [mode, copiedSheetStyle, activeSpreadsheetData.cells, sheetSelection, notify]);
+
+  const handleSheetSelectionChange = useCallback(
+    (sel: SheetSelection) => {
+      setSheetSelection(sel);
+      if (copiedSheetStyle && mode === 'editing') {
+        const r1 = Math.min(sel.anchorRow, sel.focusRow);
+        const r2 = Math.max(sel.anchorRow, sel.focusRow);
+        const c1 = Math.min(sel.anchorCol, sel.focusCol);
+        const c2 = Math.max(sel.anchorCol, sel.focusCol);
+        updateSpreadsheetData((prev) => {
+          const nextCells = { ...prev.cells };
+          for (let r = r1; r <= r2; r++) {
+            for (let c = c1; c <= c2; c++) {
+              const k = cellKey(r, c);
+              nextCells[k] = {
+                raw: nextCells[k]?.raw || '',
+                style: { ...copiedSheetStyle },
+              };
+            }
+          }
+          return { ...prev, cells: nextCells };
+        });
+        setCopiedSheetStyle(null);
+        notify('Format sel diterapkan');
+      }
+    },
+    [copiedSheetStyle, mode, updateSpreadsheetData, notify]
+  );
+
+  const handleSheetBorders = useCallback(
+    (
+      preset: BorderPresetMode,
+      color: string,
+      lineStyle: 'solid' | 'dashed' | 'dotted',
+      width: number
+    ) => {
+      const r1 = Math.min(sheetSelection.anchorRow, sheetSelection.focusRow);
+      const r2 = Math.max(sheetSelection.anchorRow, sheetSelection.focusRow);
+      const c1 = Math.min(sheetSelection.anchorCol, sheetSelection.focusCol);
+      const c2 = Math.max(sheetSelection.anchorCol, sheetSelection.focusCol);
+      updateSpreadsheetData((prev) => {
+        const nextCells = { ...prev.cells };
+        for (let r = r1; r <= r2; r++) {
+          for (let c = c1; c <= c2; c++) {
+            const k = cellKey(r, c);
+            const cur = nextCells[k] || { raw: '' };
+            if (preset === 'clear') {
+              const { borders: _b, border: _legacy, ...restStyle } = cur.style || {};
+              nextCells[k] = { ...cur, style: restStyle };
+              continue;
+            }
+            const prevB = cur.style?.borders || {};
+            const nextB: NonNullable<SpreadsheetCellStyle['borders']> = {
+              ...prevB,
+              color,
+              style: lineStyle,
+              width,
+            };
+            if (preset === 'all') {
+              nextB.top = true;
+              nextB.right = true;
+              nextB.bottom = true;
+              nextB.left = true;
+            } else if (preset === 'outer') {
+              if (r === r1) nextB.top = true;
+              if (r === r2) nextB.bottom = true;
+              if (c === c1) nextB.left = true;
+              if (c === c2) nextB.right = true;
+            } else if (preset === 'inner') {
+              if (r > r1) nextB.top = true;
+              if (r < r2) nextB.bottom = true;
+              if (c > c1) nextB.left = true;
+              if (c < c2) nextB.right = true;
+            } else if (preset === 'horizontal') {
+              if (r > r1 || r1 === r2) nextB.top = true;
+              if (r < r2 || r1 === r2) nextB.bottom = true;
+            } else if (preset === 'vertical') {
+              if (c > c1 || c1 === c2) nextB.left = true;
+              if (c < c2 || c1 === c2) nextB.right = true;
+            } else if (preset === 'left') {
+              if (c === c1) nextB.left = true;
+            } else if (preset === 'top') {
+              if (r === r1) nextB.top = true;
+            } else if (preset === 'right') {
+              if (c === c2) nextB.right = true;
+            } else if (preset === 'bottom') {
+              if (r === r2) nextB.bottom = true;
+            }
+            nextCells[k] = {
+              ...cur,
+              style: { ...(cur.style || {}), border: true, borders: nextB },
+            };
+          }
+        }
+        return { ...prev, cells: nextCells };
+      });
+    },
+    [sheetSelection, updateSpreadsheetData]
+  );
+
+  const handlePptAddSlide = useCallback(() => {
+    if (!editor || mode !== 'editing') return;
+    editor.chain().focus().setPageBreak('page').run();
+    notify('Added new slide');
+  }, [editor, mode, notify]);
+
+  const handlePptDuplicateSlide = useCallback(() => {
+    if (!editor || mode !== 'editing') return;
+    const json = editor.getJSON();
+    const parts = json.content || [];
+    let lastBreak = -1;
+    parts.forEach((n, i) => {
+      if (n.type === 'pageBreak') lastBreak = i;
+    });
+    const lastSlideNodes = structuredClone(parts.slice(lastBreak + 1));
+    editor.chain().focus('end').insertContent([{ type: 'pageBreak' }, ...lastSlideNodes]).run();
+    notify('Duplicated slide');
+  }, [editor, mode, notify]);
+
+  const handlePptApplyLayout = useCallback(
+    (layout: 'blank' | 'title' | 'title-bullets' | 'two-card') => {
+      if (!editor || mode !== 'editing') return;
+      if (layout === 'blank') {
+        editor.chain().focus('end').insertContent([{ type: 'paragraph' }]).run();
+        return;
+      }
+      if (layout === 'title') {
+        editor
+          .chain()
+          .focus('end')
+          .insertContent([
+            { type: 'heading', attrs: { level: 1, textAlign: 'center' }, content: [{ type: 'text', text: 'Judul Presentasi' }] },
+            { type: 'paragraph', attrs: { textAlign: 'center' }, content: [{ type: 'text', text: 'Subjudul atau nama pembicara' }] },
+          ])
+          .run();
+        return;
+      }
+      if (layout === 'title-bullets') {
+        editor
+          .chain()
+          .focus('end')
+          .insertContent([
+            { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Poin Pembahasan' }] },
+            {
+              type: 'bulletList',
+              content: [
+                { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Poin utama pertama' }] }] },
+                { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Poin utama kedua' }] }] },
+              ],
+            },
+          ])
+          .run();
+        return;
+      }
+      editor
+        .chain()
+        .focus('end')
+        .insertContent([
+          { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Sorotan Utama' }] },
+          {
+            type: 'callout',
+            attrs: { variant: 'info' },
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Ringkasan atau metrik penting di sini.' }] }],
+          },
+        ])
+        .run();
+    },
+    [editor, mode]
+  );
+
+  const handleTransformCase = useCallback(
+    (caseMode: 'upper' | 'lower' | 'title') => {
+      if (!editor || mode !== 'editing') return;
+      const { from, to } = editor.state.selection;
+      if (to <= from) {
+        notify('Select text first to change case');
+        return;
+      }
+      const raw = editor.state.doc.textBetween(from, to, ' ');
+      const transformed =
+        caseMode === 'upper'
+          ? raw.toUpperCase()
+          : caseMode === 'lower'
+          ? raw.toLowerCase()
+          : raw.replace(/\b\w/g, (c) => c.toUpperCase());
+      editor.chain().focus().insertContentAt({ from, to }, transformed).run();
+    },
+    [editor, mode, notify]
+  );
+
+  const handleToggleVoiceTyping = useCallback(() => {
+    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRec || !editor || mode !== 'editing') {
+      notify('Voice Typing membutuhkan browser Chromium dengan izin mikrofon');
+      return;
+    }
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'id-ID';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      notify('Mendengarkan suara… ucapkan kalimat lalu jeda');
+      rec.onresult = (evt: any) => {
+        const transcript = evt.results?.[0]?.[0]?.transcript;
+        if (transcript) editor.chain().focus().insertContent(`${transcript} `).run();
+      };
+      rec.onerror = () => notify('Dikte suara dibatalkan / tidak tersedia');
+      rec.start();
+    } catch {
+      notify('Dikte suara tidak tersedia di sesi ini');
+    }
+  }, [editor, mode, notify]);
+
+  const headerActions: HeaderActionHandlers = {
+    onNewBlank: () => createFromTemplate(DOCUMENT_TEMPLATES[0]),
+    onOpenTemplates: () => setTemplatesOpen(true),
+    onOpenWelcomeTab: () => activateTab(WELCOME_TAB_ID),
+    onCloseActiveTab: () => handleCloseTab(activeTabId),
+    onImportFile: () => fileInputRef.current?.click(),
+    onMakeCopy: () => {
+      if (!canDownload || isWelcomeActive) return;
+      if (sharedDoc) {
+        const cloned = duplicateDocumentRecord(getLiveDocForExport());
+        setSharedDoc(null);
+        setSharedAccessLock(null);
+        setRestrictedAccess(false);
+        if (window.location.hash) window.location.hash = '';
+        setDocuments((prev) => {
+          const next = [cloned, ...prev];
+          saveDocuments(next);
+          return next;
+        });
+        setMode('editing');
+        activateTab(cloned.id);
+        notify('Saved editable copy to Workspace');
+      } else {
+        handleDuplicateDoc(activeDoc.id);
+      }
+    },
+    onSaveSnapshot: () => {
+      if (!editor || mode !== 'editing' || isWelcomeActive) return;
+      const json = editor.getJSON();
+      const snap = createVersionSnapshot({ ...activeDoc, content: json }, 'Manual checkpoint');
+      updateActiveDoc((d) => ({
+        ...d,
+        content: json,
+        versions: [snap, ...d.versions].slice(0, 40),
+      }));
+      notify('Saved version snapshot');
+    },
+    onMoveToTrash: () => !isWelcomeActive && handleTrashDoc(activeDoc.id),
+    onDownloadDocx: handleDownloadDocx,
+    onDownloadPptx: handleDownloadPptx,
+    onDownloadCsv: handleDownloadCsv,
+    onDownloadPdf: handleDownloadPdf,
+    onDownloadMarkdown: () => {
+      exportAsMarkdown(getLiveDocForExport());
+      notify('Downloaded .md');
+    },
+    onDownloadHtml: () => {
+      if (!editor) return;
+      exportAsHtml(getLiveDocForExport(), editor.getHTML());
+      notify('Downloaded .html');
+    },
+    onDownloadText: () => {
+      exportAsPlainText(getLiveDocForExport());
+      notify('Downloaded .txt');
+    },
+    onDownloadJson: () => {
+      exportAsJson(getLiveDocForExport());
+      notify('Downloaded .json backup');
+    },
+    onOpenPageSetup: () => mode === 'editing' && !isWelcomeActive && setPageSetupOpen(true),
+    onOpenHeaderFooter: () => mode === 'editing' && !isWelcomeActive && setHeaderFooterOpen(true),
+    onPrint: () => canDownload && !isWelcomeActive && window.print(),
+    onOpenFindReplace: (withReplace) => {
+      if (isWelcomeActive) return;
+      setFindWithReplace(withReplace && mode === 'editing');
+      setFindOpen(true);
+    },
+    onOpenCommandPalette: (prefix = '') => openCommandPaletteWith(prefix),
+    onPastePlainText: async () => {
+      if (!editor || mode !== 'editing' || isWelcomeActive) return;
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) editor.chain().focus().insertContent(text).run();
+      } catch {
+        notify('Clipboard read permission blocked — use Ctrl+Shift+V');
+      }
+    },
+    onCopyRichText: async () => {
+      if (!editor || !canDownload || isWelcomeActive) return;
+      const ok = await copyRichToClipboard(editor);
+      notify(ok ? 'Copied formatted document to clipboard' : 'Copy failed');
+    },
+    onTogglePageless: () => {
+      if (mode !== 'editing' || isWelcomeActive) return;
+      updateActiveDoc((d) => ({
+        ...d,
+        pageSetup: { ...d.pageSetup, pageless: !d.pageSetup.pageless },
+      }));
+    },
+    onToggleRuler: () => setShowRuler((v) => !v),
+    onToggleOutline: () => setLeftSidebarOpen((v) => !v),
+    onToggleFocusMode: () => setFocusMode((v) => !v),
+    onToggleBottomPanel: () => setBottomPanelOpen((v) => !v),
+    onToggleRightPanel: (tab = 'inspector') => handleToggleRightPanel(tab),
+    onToggleDarkPaper: () => setDarkPaper((v) => !v),
+    onSetZoom: (z) => setZoom(z),
+    onOpenImageDialog: () => mode === 'editing' && !isWelcomeActive && setImageDialogOpen(true),
+    onOpenLinkDialog: () => mode === 'editing' && !isWelcomeActive && setLinkDialogOpen(true),
+    onOpenTableDialog: () => mode === 'editing' && !isWelcomeActive && setTableDialogOpen(true),
+    onInsertTable: (rows, cols, withHeaderRow = true) =>
+      mode === 'editing' &&
+      !isWelcomeActive &&
+      editor?.chain().focus().insertTable({ rows, cols, withHeaderRow }).run(),
+    onInsertDateChip: () => {
+      if (mode !== 'editing' || isWelcomeActive) return;
+      const today = new Date().toLocaleDateString(undefined, {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      });
+      editor?.chain().focus().insertContent(today).run();
+    },
+    onInsertToc: () => {
+      if (!editor || mode !== 'editing' || isWelcomeActive) return;
+      const headings = extractOutlineFromEditor(editor);
+      if (headings.length === 0) {
+        notify('Add headings (H1–H4) first to generate a Table of Contents');
+        return;
+      }
+      const listItems = headings.map((h) => ({
+        type: 'listItem',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: `${'  '.repeat(Math.max(0, h.level - 1))}${h.text}`,
+              },
+            ],
+          },
+        ],
+      }));
+      editor
+        .chain()
+        .focus()
+        .insertContent([
+          {
+            type: 'heading',
+            attrs: { level: 3 },
+            content: [{ type: 'text', text: 'Table of Contents' }],
+          },
+          { type: 'bulletList', content: listItems },
+        ])
+        .run();
+      notify('Inserted Table of Contents');
+    },
+    onInsertCallout: (variant) =>
+      mode === 'editing' && !isWelcomeActive && editor?.chain().focus().toggleCallout(variant).run(),
+    onOpenSpecialChars: () => mode === 'editing' && !isWelcomeActive && setSpecialCharsOpen(true),
+    onOpenWordCount: () => setWordCountOpen(true),
+    onToggleSpellcheck: () => setSpellcheck((v) => !v),
+    onOpenShortcuts: () => setShortcutsOpen(true),
+    onAddCommentFromSelection: handleStartComment,
+    onUndo: handleUndo,
+    onRedo: handleRedo,
+    canUndo: Boolean(
+      (editor?.can().undo() || undoStackRef.current.length > 0) &&
+        (editorTick >= 0 || historyTick >= 0)
+    ),
+    canRedo: Boolean(
+      (editor?.can().redo() || redoStackRef.current.length > 0) &&
+        (editorTick >= 0 || historyTick >= 0)
+    ),
+    onActivateHeaderFooter: (pos) => {
+      if (mode !== 'editing' || isWelcomeActive) return;
+      setActiveBandEdit({ pos, pageNum: 1 });
+      setBandOptionsOpen(false);
+    },
+    onChangeColumns: (cols) => {
+      if (mode !== 'editing' || isWelcomeActive) return;
+      updateActiveDoc((d) => ({
+        ...d,
+        pageSetup: { ...d.pageSetup, columns: cols },
+      }));
+    },
+    onTransformCase: handleTransformCase,
+    onToggleVoiceTyping: handleToggleVoiceTyping,
+    onSheetStyle: (patch) => handleSheetStyle(patch as Partial<SpreadsheetCellStyle>),
+    onSheetFormula: handleSheetFormula,
+    onSheetSort: handleSheetSort,
+    onSheetAddRows: (n) =>
+      updateSpreadsheetData((prev) => ({ ...prev, rowCount: prev.rowCount + n })),
+    onSheetAddCol: () =>
+      updateSpreadsheetData((prev) => ({ ...prev, colCount: prev.colCount + 1 })),
+    onSheetFreezeRow: () =>
+      updateSpreadsheetData((prev) => ({ ...prev, frozenRows: prev.frozenRows === 1 ? 0 : 1 })),
+    onSheetClearStyles: () =>
+      handleSheetStyle({
+        bold: false,
+        italic: false,
+        underline: false,
+        bg: undefined,
+        color: undefined,
+        numFormat: 'general',
+      }),
+    onPptAddSlide: handlePptAddSlide,
+    onPptDuplicateSlide: handlePptDuplicateSlide,
+    onPptApplyLayout: handlePptApplyLayout,
+    onPptStartSlideshow: () => setSlideshowOpen(true),
+    onPptAspectRatio: (ratio) => {
+      if (mode !== 'editing') return;
+      updateActiveDoc((d) => ({
+        ...d,
+        presentationMeta: { ...(d.presentationMeta || {}), aspectRatio: ratio },
+        pageSetup: {
+          ...d.pageSetup,
+          paperSize: 'custom',
+          orientation: 'landscape',
+          customSize:
+            ratio === '16:9'
+              ? { widthIn: 10, heightIn: 5.625, unit: 'in' }
+              : { widthIn: 10, heightIn: 7.5, unit: 'in' },
+        },
+      }));
+    },
+    onPptTransition: (tr) => {
+      if (mode !== 'editing') return;
+      updateActiveDoc((d) => ({
+        ...d,
+        presentationMeta: { ...(d.presentationMeta || {}), transition: tr },
+      }));
+    },
+  };
+
+  // Searchable Feature Registry for Command Palette
+  const commandItems: CommandItem[] = useMemo(() => {
+    const isEdit = mode === 'editing' && !isWelcomeActive;
+    return [
+      { id: 'welcome', label: 'Open Welcome Start Page', category: 'View', keywords: 'home start welcome', run: headerActions.onOpenWelcomeTab },
+      { id: 'metrics', label: bottomPanelOpen ? 'Hide Metrics & Export Panel' : 'Show Metrics & Export Panel', category: 'View', keywords: 'metrics stats ats export console panel', shortcut: 'Ctrl+J', run: headerActions.onToggleBottomPanel },
+      { id: 'inspector', label: 'Toggle Page & Layout Inspector', category: 'View', keywords: 'inspector page setup margins sidebar', run: () => handleToggleRightPanel('inspector') },
+      { id: 'find', label: 'Find text in document', category: 'Edit', keywords: 'search find text', shortcut: 'Ctrl+F', disabled: isWelcomeActive, run: () => headerActions.onOpenFindReplace(false) },
+      { id: 'replace', label: 'Find and replace text', category: 'Edit', keywords: 'replace text', shortcut: 'Ctrl+H', disabled: !isEdit, run: () => headerActions.onOpenFindReplace(true) },
+      { id: 'collaborate', label: 'Invite Collaborators & Manage Team Access', category: 'Collaboration', keywords: 'collaborate invite share team member permissions', disabled: Boolean(sharedAccessLock) || isWelcomeActive, run: () => setShareOpen(true) },
+      { id: 'dl-docx', label: 'Download Microsoft Word (.docx)', category: 'Download', keywords: 'word export docx', disabled: !canDownload || isWelcomeActive, run: headerActions.onDownloadDocx },
+      { id: 'dl-pptx', label: 'Download PowerPoint Slides (.pptx)', category: 'Download', keywords: 'powerpoint pptx slides export', disabled: !canDownload || isWelcomeActive, run: headerActions.onDownloadPptx },
+      { id: 'dl-csv', label: 'Download Spreadsheet CSV (.csv)', category: 'Download', keywords: 'csv excel spreadsheet export', disabled: !canDownload || isWelcomeActive, run: headerActions.onDownloadCsv },
+      { id: 'dl-pdf', label: 'Download PDF Document (.pdf)', category: 'Download', keywords: 'pdf export print', disabled: !canDownload || isWelcomeActive, run: headerActions.onDownloadPdf },
+      { id: 'dl-md', label: 'Download Markdown (.md)', category: 'Download', keywords: 'markdown md export', disabled: !canDownload || isWelcomeActive, run: headerActions.onDownloadMarkdown },
+      { id: 'dl-html', label: 'Download Web Page (.html)', category: 'Download', keywords: 'html webpage export', disabled: !canDownload || isWelcomeActive, run: headerActions.onDownloadHtml },
+      { id: 'dl-txt', label: 'Download Plain Text (.txt)', category: 'Download', keywords: 'txt text export', disabled: !canDownload || isWelcomeActive, run: headerActions.onDownloadText },
+      { id: 'import', label: 'Open / Import Document (.docx, .md, .html, .txt)', category: 'File', keywords: 'upload open import word docx', run: headerActions.onImportFile },
+      { id: 'new-doc', label: 'New Blank Document', category: 'File', keywords: 'create new document', shortcut: 'Ctrl+Alt+N', run: headerActions.onNewBlank },
+      { id: 'templates', label: 'Browse Templates Gallery', category: 'File', keywords: 'template proposal resume meeting', run: headerActions.onOpenTemplates },
+      { id: 'make-copy', label: 'Make a Copy', category: 'File', keywords: 'duplicate copy', disabled: !canDownload || isWelcomeActive, run: headerActions.onMakeCopy },
+      { id: 'print', label: 'Print Document', category: 'File', keywords: 'print pdf', disabled: !canDownload || isWelcomeActive, run: headerActions.onPrint },
+      { id: 'page-setup', label: 'Page Setup (Size, Orientation, Margins)', category: 'Layout', keywords: 'a4 letter legal margin landscape portrait pageless', disabled: !isEdit, run: headerActions.onOpenPageSetup },
+      { id: 'header-footer', label: 'Edit Headers & Footers / Page Numbers', category: 'Layout', keywords: 'header footer page numbers', disabled: !isEdit, run: headerActions.onOpenHeaderFooter },
+      { id: 'pageless', label: activeDoc.pageSetup.pageless ? 'Switch to Kanvas (Print Layout)' : 'Switch to Pageless Canvas', category: 'View', keywords: 'pageless kanvas print layout', disabled: !isEdit, run: headerActions.onTogglePageless },
+      { id: 'ruler', label: showRuler ? 'Hide Horizontal Ruler' : 'Show Horizontal Ruler', category: 'View', keywords: 'ruler margins', run: headerActions.onToggleRuler },
+      { id: 'outline', label: leftSidebarOpen ? 'Hide Primary Sidebar' : 'Show Primary Sidebar', category: 'View', keywords: 'outline sidebar explorer toc documents', shortcut: 'Ctrl+Shift+B', run: headerActions.onToggleOutline },
+      { id: 'focus', label: focusMode ? 'Exit Zen / Focus Mode' : 'Enter Zen / Focus Mode', category: 'View', keywords: 'fullscreen focus distraction free zen', run: headerActions.onToggleFocusMode },
+      { id: 'ide-theme', label: ideTheme === 'dark' ? 'Switch to Light Workbench Theme' : 'Switch to Dark Workbench Theme', category: 'View', keywords: 'theme dark light workbench', run: () => setIdeTheme((t) => (t === 'dark' ? 'light' : 'dark')) },
+      { id: 'dark-paper', label: darkPaper ? 'Switch to Daylight Paper' : 'Switch to Night Paper Canvas', category: 'View', keywords: 'paper night dark reading', run: headerActions.onToggleDarkPaper },
+      { id: 'comments', label: 'Open Review Comments Pane', category: 'Collaboration', keywords: 'comment review thread', run: () => setRightPanel('comments') },
+      { id: 'add-comment', label: 'Add Comment on Selection', category: 'Collaboration', keywords: 'comment note', shortcut: 'Ctrl+Alt+M', disabled: mode === 'viewing' || isWelcomeActive, run: handleStartComment },
+      { id: 'activity', label: 'Open Edit Activity Panel (Who & When)', category: 'Collaboration', keywords: 'edit log activity author history who edited', run: () => setRightPanel('activity') },
+      { id: 'save-snap', label: 'Save Version Snapshot', category: 'File', keywords: 'checkpoint save', shortcut: 'Ctrl+S', disabled: !isEdit, run: headerActions.onSaveSnapshot },
+      { id: 'word-count', label: 'Word Count & Document Statistics', category: 'Tools', keywords: 'words characters reading time stats', shortcut: 'Ctrl+Shift+C', run: headerActions.onOpenWordCount },
+      { id: 'star', label: activeDoc.starred ? 'Remove Star' : 'Star Document', category: 'File', keywords: 'favorite bookmark star', disabled: Boolean(sharedAccessLock) || isWelcomeActive, run: () => updateActiveDoc((d) => ({ ...d, starred: !d.starred })) },
+      { id: 'insert-table', label: 'Insert Table…', category: 'Insert', keywords: 'table grid rows columns', disabled: !isEdit, run: headerActions.onOpenTableDialog },
+      { id: 'insert-image', label: 'Insert Image', category: 'Insert', keywords: 'image photo picture upload', disabled: !isEdit, run: headerActions.onOpenImageDialog },
+      { id: 'insert-link', label: 'Insert / Edit Link', category: 'Insert', keywords: 'hyperlink url', shortcut: 'Ctrl+K', disabled: !isEdit, run: headerActions.onOpenLinkDialog },
+      { id: 'insert-callout', label: 'Insert Callout Box (Info)', category: 'Insert', keywords: 'callout box highlight note', disabled: !isEdit, run: () => headerActions.onInsertCallout('info') },
+      { id: 'insert-pagebreak', label: 'Batas halaman', category: 'Insert', keywords: 'page break batas halaman new page', shortcut: 'Ctrl+Enter', disabled: !isEdit, run: () => editor?.chain().focus().setPageBreak('page').run() },
+      { id: 'insert-hr', label: 'Insert Horizontal Divider Line', category: 'Insert', keywords: 'divider line hr', disabled: !isEdit, run: () => editor?.chain().focus().setHorizontalRule().run() },
+      { id: 'insert-toc', label: 'Insert Table of Contents', category: 'Insert', keywords: 'toc headings outline', disabled: !isEdit, run: headerActions.onInsertToc },
+      { id: 'insert-date', label: 'Insert Today’s Date', category: 'Insert', keywords: 'date today', disabled: !isEdit, run: headerActions.onInsertDateChip },
+      { id: 'insert-symbols', label: 'Insert Special Characters & Symbols', category: 'Insert', keywords: 'symbol arrow math currency omega', disabled: !isEdit, run: headerActions.onOpenSpecialChars },
+      { id: 'fmt-bold', label: 'Toggle Bold', category: 'Format', keywords: 'bold strong', shortcut: 'Ctrl+B', disabled: !isEdit, run: () => editor?.chain().focus().toggleBold().run() },
+      { id: 'fmt-italic', label: 'Toggle Italic', category: 'Format', keywords: 'italic emphasis', shortcut: 'Ctrl+I', disabled: !isEdit, run: () => editor?.chain().focus().toggleItalic().run() },
+      { id: 'fmt-underline', label: 'Toggle Underline', category: 'Format', keywords: 'underline', shortcut: 'Ctrl+U', disabled: !isEdit, run: () => editor?.chain().focus().toggleUnderline().run() },
+      { id: 'fmt-h1', label: 'Apply Heading 1', category: 'Format', keywords: 'heading 1 title', disabled: !isEdit, run: () => editor?.chain().focus().setHeading({ level: 1 }).run() },
+      { id: 'fmt-h2', label: 'Apply Heading 2', category: 'Format', keywords: 'heading 2 subtitle', disabled: !isEdit, run: () => editor?.chain().focus().setHeading({ level: 2 }).run() },
+      { id: 'fmt-bullet', label: 'Toggle Bulleted List', category: 'Format', keywords: 'bullet list', disabled: !isEdit, run: () => editor?.chain().focus().toggleBulletList().run() },
+      { id: 'fmt-ordered', label: 'Toggle Numbered List', category: 'Format', keywords: 'numbered ordered list', disabled: !isEdit, run: () => editor?.chain().focus().toggleOrderedList().run() },
+      { id: 'fmt-task', label: 'Toggle Checklist', category: 'Format', keywords: 'checkbox todo task list', disabled: !isEdit, run: () => editor?.chain().focus().toggleTaskList().run() },
+      { id: 'fmt-clear', label: 'Clear Formatting', category: 'Format', keywords: 'remove reset clear formatting', shortcut: 'Ctrl+\\', disabled: !isEdit, run: () => editor?.chain().focus().unsetAllMarks().clearNodes().run() },
+      { id: 'settings', label: 'Preferences: Open Workbench Settings', category: 'Preferences', keywords: 'settings config preferences theme ruler spellcheck', shortcut: 'Ctrl+,', run: () => setSettingsOpen(true) },
+      { id: 'profile', label: 'Account: Edit User Profile', category: 'Preferences', keywords: 'profile account author identity name email', run: () => setProfileOpen(true) },
+      { id: 'shortcuts', label: 'Keyboard Shortcuts Guide', category: 'Help', keywords: 'keys hotkeys help', shortcut: 'Ctrl+/', run: headerActions.onOpenShortcuts },
+    ];
+  }, [
+    mode,
+    isWelcomeActive,
+    bottomPanelOpen,
+    sharedAccessLock,
+    canDownload,
+    activeDoc.pageSetup.pageless,
+    activeDoc.starred,
+    showRuler,
+    leftSidebarOpen,
+    focusMode,
+    ideTheme,
+    darkPaper,
+    editor,
+    handleToggleRightPanel,
+  ]);
+
+  // Outline, Active Heading, Diagnostics, Stats & Cursor Context
+  const outline = useMemo(() => extractOutlineFromEditor(editor), [editor, editorTick]);
+
+  const activeHeadingId = useMemo(() => {
+    if (!editor || outline.length === 0) return null;
+    const cursorPos = editor.state.selection.from;
+    let current = outline[0]?.id ?? null;
+    for (const h of outline) {
+      if (h.pos <= cursorPos) current = h.id;
+      else break;
+    }
+    return current;
+  }, [editor, editorTick, outline]);
+
+  const { cursorContext, selectionWords } = useMemo(() => {
+    if (!editor) return { cursorContext: 'Paragraph', selectionWords: 0 };
+    const { from, to } = editor.state.selection;
+    let selWords = 0;
+    if (to > from) {
+      const selText = editor.state.doc.textBetween(from, to, ' ').trim();
+      selWords = selText ? selText.split(/\s+/).filter(Boolean).length : 0;
+    }
+    let ctx = 'Paragraph';
+    if (editor.isActive('heading', { level: 1 })) ctx = 'Heading 1';
+    else if (editor.isActive('heading', { level: 2 })) ctx = 'Heading 2';
+    else if (editor.isActive('heading', { level: 3 })) ctx = 'Heading 3';
+    else if (editor.isActive('heading', { level: 4 })) ctx = 'Heading 4';
+    else if (editor.isActive('table')) ctx = 'Table';
+    else if (editor.isActive('codeBlock')) ctx = 'Code Block';
+    else if (editor.isActive('blockquote')) ctx = 'Blockquote';
+    else if (editor.isActive('callout')) ctx = 'Callout';
+    else if (editor.isActive('taskList')) ctx = 'Checklist';
+    else if (editor.isActive('bulletList') || editor.isActive('orderedList')) ctx = 'List';
+    return { cursorContext: ctx, selectionWords: selWords };
+  }, [editor, editorTick]);
+
+  const stats = useMemo(
+    () => computeDocumentStats(editor ? editor.getJSON() : activeDoc.content, measuredPageCount),
+    [editor, editorTick, activeDoc.content, measuredPageCount]
+  );
+
+  // Restricted Link Access Gate
+  if (restrictedAccess) {
+    return (
+      <div
+        data-ide-theme={ideTheme}
+        className="flex h-screen items-center justify-center bg-[var(--ide-bg-desk)] p-4 text-[var(--ide-text)]"
+      >
+        <div className="w-full max-w-md rounded-lg border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] p-6 text-center shadow-2xl">
+          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--ide-bg-sidebar)] text-[var(--ide-text-secondary)]">
+            <Lock className="h-5 w-5" />
+          </div>
+          <h1 className="text-base font-semibold text-[var(--ide-text)]">
+            This document link is restricted
+          </h1>
+          <p className="mt-1.5 text-xs leading-relaxed text-[var(--ide-text-secondary)]">
+            The owner has not enabled public link access for this link yet. Ask the owner to enable
+            “Public link (Anyone with the link)” in Share settings.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              window.location.hash = '';
+              setRestrictedAccess(false);
+              setSharedDoc(null);
+              setSharedAccessLock(null);
+              activateTab(WELCOME_TAB_ID);
+            }}
+            className="mt-5 rounded bg-[var(--ide-accent)] px-5 py-2 text-xs font-semibold text-white hover:bg-[var(--ide-accent-hover)]"
+          >
+            Open Cakrawala Docs
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Paper Geometry Calculation (follows chosen Paper Size, Custom Dimensions & Margins)
+  const isSpreadsheet = activeDoc.docKind === 'spreadsheet';
+  const isPresentation = activeDoc.docKind === 'presentation';
+  const oriented = resolveOrientedDimensions(activeDoc.pageSetup);
+  const basePaperWidth = oriented.widthPx;
+  const basePaperHeight = oriented.heightPx;
+  const scale = zoom / 100;
+  const paperWidthPx = Math.round(basePaperWidth * scale);
+  const paperMinHeightPx = activeDoc.pageSetup.pageless ? 680 : Math.round(basePaperHeight * scale);
+  const padTop = effectivePadTopPx;
+  const padRight = isSpreadsheet ? 0 : Math.round(activeDoc.pageSetup.margins.right * 96 * scale);
+  const padBottom = effectivePadBottomPx;
+  const padLeft = isSpreadsheet ? 0 : Math.round(activeDoc.pageSetup.margins.left * 96 * scale);
+  const isA4Paper =
+    !isSpreadsheet && !isPresentation && !activeDoc.pageSetup.pageless && activeDoc.pageSetup.paperSize === 'a4';
+  const printWIn = oriented.widthIn;
+  const printHIn = oriented.heightIn;
+
+  const updateHeaderFooterText = (
+    pos: 'header' | 'footer',
+    value: string,
+    pageNum = 1
+  ) => {
+    updateActiveDoc((doc) => {
+      const hf = doc.headerFooter;
+      const isFirst = Boolean(hf.differentFirstPage && pageNum === 1);
+      const hasTrimmed = Boolean(value.trim());
+      if (isFirst) {
+        return {
+          ...doc,
+          headerFooter: {
+            ...hf,
+            ...(pos === 'header'
+              ? {
+                  firstPageHeaderText: value,
+                  firstPageHeaderSlots: { left: '', center: '', right: '' },
+                  showHeader: hf.showHeader || hasTrimmed,
+                }
+              : {
+                  firstPageFooterText: value,
+                  firstPageFooterSlots: { left: '', center: '', right: '' },
+                  showFooter: hf.showFooter || hasTrimmed,
+                }),
+          },
+        };
+      }
+      return {
+        ...doc,
+        headerFooter: {
+          ...hf,
+          ...(pos === 'header'
+            ? {
+                headerText: value,
+                headerSlots: { left: '', center: '', right: '' },
+                showHeader: hasTrimmed || Boolean(hf.firstPageHeaderText?.trim()),
+              }
+            : {
+                footerText: value,
+                footerSlots: { left: '', center: '', right: '' },
+                showFooter: hasTrimmed || Boolean(hf.firstPageFooterText?.trim()),
+              }),
+        },
+      };
+    });
+  };
+
+  const updateHeaderFooterAlign = (
+    pos: 'header' | 'footer',
+    align: HeaderFooterAlignment,
+    pageNum = 1
+  ) => {
+    updateActiveDoc((doc) => {
+      const hf = doc.headerFooter;
+      const isFirst = Boolean(hf.differentFirstPage && pageNum === 1);
+      const current = resolveUnifiedBand(hf, pos, pageNum);
+      if (isFirst) {
+        return {
+          ...doc,
+          headerFooter: {
+            ...hf,
+            ...(pos === 'header'
+              ? {
+                  firstPageHeaderAlign: align,
+                  firstPageHeaderText: current.text,
+                  firstPageHeaderSlots: { left: '', center: '', right: '' },
+                }
+              : {
+                  firstPageFooterAlign: align,
+                  firstPageFooterText: current.text,
+                  firstPageFooterSlots: { left: '', center: '', right: '' },
+                }),
+          },
+        };
+      }
+      return {
+        ...doc,
+        headerFooter: {
+          ...hf,
+          ...(pos === 'header'
+            ? {
+                headerAlign: align,
+                headerText: current.text,
+                headerSlots: { left: '', center: '', right: '' },
+              }
+            : {
+                footerAlign: align,
+                footerText: current.text,
+                footerSlots: { left: '', center: '', right: '' },
+              }),
+        },
+      };
+    });
+  };
+
+  const clearBand = (pos: 'header' | 'footer') => {
+    updateActiveDoc((doc) => ({
+      ...doc,
+      headerFooter: {
+        ...doc.headerFooter,
+        ...(pos === 'header'
+          ? {
+              showHeader: false,
+              headerText: '',
+              firstPageHeaderText: '',
+              headerSlots: { left: '', center: '', right: '' },
+              firstPageHeaderSlots: { left: '', center: '', right: '' },
+              ...(doc.headerFooter.pageNumberPosition === 'header' ? { showPageNumbers: false } : {}),
+            }
+          : {
+              showFooter: false,
+              footerText: '',
+              firstPageFooterText: '',
+              footerSlots: { left: '', center: '', right: '' },
+              firstPageFooterSlots: { left: '', center: '', right: '' },
+              ...(doc.headerFooter.pageNumberPosition === 'footer' ? { showPageNumbers: false } : {}),
+            }),
+      },
+    }));
+    setBandOptionsOpen(false);
+    setActiveBandEdit(null);
+  };
+
+  const renderEditableBand = (pos: 'header' | 'footer', pageNum: number) => {
+    if (isPresentation || isSpreadsheet) return null;
+    const hf = activeDoc.headerFooter;
+    const isEditable = mode === 'editing';
+    const isFirstPageDiff = Boolean(hf.differentFirstPage && pageNum === 1);
+    const resolved = resolveUnifiedBand(hf, pos, pageNum);
+    const bandText = resolved.text;
+    const bandAlign = resolved.align;
+
+    const numStr =
+      hf.showPageNumbers && hf.pageNumberPosition === pos
+        ? formatPageNumber(pageNum, hf.pageNumberFormat)
+        : '';
+    const numAlign = hf.pageNumberAlign || 'right';
+
+    const hasAnyVisible = Boolean(bandText.trim() || numStr);
+    const isActiveBand =
+      isEditable && activeBandEdit?.pos === pos && activeBandEdit?.pageNum === pageNum;
+
+    if (!isEditable && !hasAnyVisible) return null;
+
+    // Responsive margins & band height balanced inside top/bottom margin (never pinned to extreme edge)
+    const bandPadL = Math.min(padLeft, Math.max(12, Math.round(paperWidthPx * 0.18)));
+    const bandPadR = Math.min(padRight, Math.max(12, Math.round(paperWidthPx * 0.18)));
+    const bandMinHeightPx = pos === 'header' ? headerBandHeightPx : footerBandHeightPx;
+    const bandFontPx = Math.max(11, Math.min(14, Math.round(11.5 * scale)));
+
+    const bandLabel = isFirstPageDiff
+      ? pos === 'header'
+        ? 'Header halaman pertama'
+        : 'Footer halaman pertama'
+      : pos === 'header'
+      ? 'Header'
+      : 'Footer';
+
+    if (!isActiveBand) {
+      const renderSideText = (side: HeaderFooterAlignment) => {
+        const hasTextHere = bandText.trim().length > 0 && bandAlign === side;
+        const hasNumHere = Boolean(numStr && numAlign === side);
+        if (!hasTextHere && !hasNumHere) return null;
+        return (
+          <>
+            {hasNumHere && side === 'right' && (
+              <span className="shrink-0 font-mono">{numStr}</span>
+            )}
+            {hasTextHere && <span className="truncate">{bandText}</span>}
+            {hasNumHere && side !== 'right' && (
+              <span className="shrink-0 font-mono">{numStr}</span>
+            )}
+          </>
+        );
+      };
+
+      const idleHeight = hasAnyVisible ? bandMinHeightPx : 18;
+
+      return (
+        <div
+          data-band={`${pos}-${pageNum}`}
+          onClick={() =>
+            isEditable && (setActiveBandEdit({ pos, pageNum }), setBandOptionsOpen(false))
+          }
+          style={{
+            paddingLeft: `${bandPadL}px`,
+            paddingRight: `${bandPadR}px`,
+            paddingTop: hasAnyVisible && pos === 'header' ? '8px' : '0px',
+            paddingBottom: hasAnyVisible && pos === 'footer' ? '8px' : '0px',
+            minHeight: `${idleHeight}px`,
+            fontSize: `${bandFontPx}px`,
+          }}
+          className={`flex w-full items-center justify-between gap-3 ${
+            hasAnyVisible ? '' : 'no-print'
+          } ${isEditable ? 'pointer-events-auto cursor-text' : 'select-none'}`}
+        >
+          <span className="paper-band-input flex min-w-0 flex-1 items-center justify-start gap-1.5 text-left truncate">
+            {renderSideText('left')}
+          </span>
+          <span className="paper-band-input flex min-w-0 flex-1 items-center justify-center gap-1.5 text-center truncate">
+            {renderSideText('center')}
+          </span>
+          <span className="paper-band-input flex min-w-0 flex-1 items-center justify-end gap-1.5 text-right truncate">
+            {renderSideText('right')}
+          </span>
+        </div>
+      );
+    }
+
+    const pageSurfaceBg = darkPaper ? '#1c1e24' : activeDoc.pageSetup.pageColor || '#FFFFFF';
+
+    const inputRow = (
+      <div
+        style={{
+          paddingLeft: `${bandPadL}px`,
+          paddingRight: `${bandPadR}px`,
+          paddingTop: pos === 'header' ? '8px' : '0px',
+          paddingBottom: pos === 'footer' ? '8px' : '0px',
+          minHeight: `${bandMinHeightPx}px`,
+          backgroundColor: pageSurfaceBg,
+        }}
+        className="flex w-full items-center gap-2"
+      >
+        {numStr && numAlign === 'left' && (
+          <span style={{ fontSize: `${bandFontPx}px` }} className="paper-band-input shrink-0 font-mono">
+            {numStr}
+          </span>
+        )}
+        <input
+          key={`${pos}-${pageNum}`}
+          type="text"
+          autoFocus
+          value={bandText}
+          data-band-pos={pos}
+          data-band-align={bandAlign}
+          aria-label={`${pos} teks`}
+          placeholder={pos === 'header' ? 'Ketik teks header…' : 'Ketik teks footer…'}
+          onChange={(e) => updateHeaderFooterText(pos, e.target.value, pageNum)}
+          style={{ fontSize: `${bandFontPx}px` }}
+          className={`paper-band-input h-8 w-full min-w-0 flex-1 border-0 bg-transparent px-1 outline-none placeholder:text-slate-400/80 ${
+            bandAlign === 'left'
+              ? 'text-left'
+              : bandAlign === 'center'
+              ? 'text-center'
+              : 'text-right'
+          }`}
+        />
+        {numStr && numAlign !== 'left' && (
+          <span style={{ fontSize: `${bandFontPx}px` }} className="paper-band-input shrink-0 font-mono">
+            {numStr}
+          </span>
+        )}
+      </div>
+    );
+
+    const controlStrip = (
+      <div
+        style={{
+          colorScheme: darkPaper ? 'dark' : 'light',
+          ...(pos === 'header' ? { top: '100%' } : { bottom: '100%' }),
+        }}
+        className="paper-band-strip absolute inset-x-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-y px-4 py-1.5 text-[11px] shadow-sm"
+      >
+        <div className="flex items-center gap-2.5">
+          <span className="font-semibold">{bandLabel}</span>
+          <div
+            title="Geser posisi teks ke Kiri, Tengah, atau Kanan"
+            className="inline-flex rounded border border-slate-300/80 bg-white/80 p-0.5 text-[10px]"
+          >
+            {(
+              [
+                { id: 'left', label: 'Kiri' },
+                { id: 'center', label: 'Tengah' },
+                { id: 'right', label: 'Kanan' },
+              ] as const
+            ).map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                data-testid={`band-align-${s.id}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => updateHeaderFooterAlign(pos, s.id, pageNum)}
+                className={`rounded px-2 py-0.5 transition ${
+                  bandAlign === s.id
+                    ? 'bg-[#1a73e8] font-medium text-white'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex items-center gap-3.5">
+          <label className="flex cursor-pointer items-center gap-1.5 select-none">
+            <input
+              type="checkbox"
+              data-testid="band-different-first-page"
+              checked={Boolean(hf.differentFirstPage)}
+              onChange={(e) =>
+                updateActiveDoc((d) => ({
+                  ...d,
+                  headerFooter: { ...d.headerFooter, differentFirstPage: e.target.checked },
+                }))
+              }
+              className="h-3.5 w-3.5 rounded border-slate-400 accent-[#1a73e8]"
+            />
+            <span>Halaman pertama berbeda</span>
+          </label>
+          <div className="relative">
+            <button
+              type="button"
+              data-testid="band-opsi-btn"
+              onClick={() => setBandOptionsOpen((o) => !o)}
+              className="inline-flex items-center gap-0.5 font-medium text-[#1a73e8] hover:underline"
+            >
+              <span>Opsi</span>
+              <ChevronDown className="h-3.5 w-3.5" />
+            </button>
+            {bandOptionsOpen && (
+              <div
+                data-testid="band-opsi-menu"
+                className={`absolute right-0 z-50 w-44 rounded-md border border-slate-200 bg-white py-1 text-slate-800 shadow-xl ${
+                  pos === 'header' ? 'top-full mt-1' : 'bottom-full mb-1'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBandOptionsOpen(false);
+                    setHeaderFooterOpen(true);
+                  }}
+                  className="block w-full px-3.5 py-2 text-left text-[12px] hover:bg-slate-100"
+                >
+                  {pos === 'header' ? 'Format header' : 'Format footer'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBandOptionsOpen(false);
+                    setHeaderFooterOpen(true);
+                  }}
+                  className="block w-full px-3.5 py-2 text-left text-[12px] hover:bg-slate-100"
+                >
+                  Nomor halaman
+                </button>
+                <button
+                  type="button"
+                  data-testid="band-hapus-btn"
+                  onClick={() => clearBand(pos)}
+                  className="block w-full px-3.5 py-2 text-left text-[12px] hover:bg-slate-100"
+                >
+                  {pos === 'header' ? 'Hapus header' : 'Hapus footer'}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+
+    return (
+      <div
+        data-band={`${pos}-${pageNum}`}
+        data-band-active="true"
+        className="no-print pointer-events-auto relative z-30 w-full shadow-sm"
+      >
+        {pos === 'header' ? (
+          <>
+            {inputRow}
+            {controlStrip}
+          </>
+        ) : (
+          <>
+            {controlStrip}
+            {inputRow}
+          </>
+        )}
+      </div>
+    );
+  };
+
+  const activeLinkAttrs = editor?.getAttributes('link') || {};
+  const selectedTextForLink =
+    editor && editor.state.selection.to > editor.state.selection.from
+      ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, ' ')
+      : '';
+
+  const canGoBack = tabHistoryCursor > 0;
+  const canGoForward = tabHistoryCursor < tabHistory.length - 1;
+
+  const handleGoBack = () => {
+    if (!canGoBack) return;
+    const nextIdx = tabHistoryCursor - 1;
+    const target = tabHistory[nextIdx];
+    setTabHistoryCursor(nextIdx);
+    if (target) activateTab(target, false);
+  };
+
+  const handleGoForward = () => {
+    if (!canGoForward) return;
+    const nextIdx = tabHistoryCursor + 1;
+    const target = tabHistory[nextIdx];
+    setTabHistoryCursor(nextIdx);
+    if (target) activateTab(target, false);
+  };
+
+  return (
+    <div
+      data-ide-theme={ideTheme}
+      className="print-block-reset flex h-screen flex-col overflow-hidden bg-[var(--ide-bg-shell)] text-[var(--ide-text)]"
+    >
+      <style>{`@media print { @page { size: ${printWIn}in ${printHIn}in; margin: 0; } }`}</style>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".docx,.md,.markdown,.html,.htm,.txt,.json"
+        className="hidden"
+        onChange={handleImportChange}
+      />
+
+      {/* Top IDE Title Bar */}
+      <IdeTitleBar
+        doc={activeDoc}
+        isWelcomeActive={isWelcomeActive}
+        editor={editor}
+        mode={mode}
+        sharedAccessLock={sharedAccessLock}
+        onToggleStar={() =>
+          !sharedAccessLock &&
+          !isWelcomeActive &&
+          updateActiveDoc((d) => ({ ...d, starred: !d.starred }))
+        }
+        saveState={saveState}
+        showLeftSidebar={leftSidebarOpen && !focusMode}
+        onToggleLeftSidebar={() => {
+          if (focusMode) setFocusMode(false);
+          setLeftSidebarOpen((v) => !v);
+        }}
+        showBottomPanel={bottomPanelOpen && !focusMode}
+        onToggleBottomPanel={() => {
+          if (focusMode) setFocusMode(false);
+          setBottomPanelOpen((v) => !v);
+        }}
+        rightPanel={focusMode ? null : rightPanel}
+        onToggleRightPanel={(panel) => handleToggleRightPanel(panel)}
+        onOpenCollaborate={() => !sharedAccessLock && !isWelcomeActive && setShareOpen(true)}
+        ideTheme={ideTheme}
+        onToggleIdeTheme={() => setIdeTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        darkPaper={darkPaper}
+        showRuler={showRuler}
+        spellcheck={spellcheck}
+        focusMode={focusMode}
+        canGoBack={canGoBack}
+        canGoForward={canGoForward}
+        onGoBack={handleGoBack}
+        onGoForward={handleGoForward}
+        sharedSessionBanner={
+          sharedDoc
+            ? {
+                active: true,
+                onSaveCopy: headerActions.onMakeCopy,
+              }
+            : undefined
+        }
+        actions={headerActions}
+      />
+
+      {/* Main Workbench Area */}
+      <div className="print-block-reset flex min-h-0 flex-1 overflow-hidden">
+        {/* Far-Left Activity Bar */}
+        {!focusMode && !sharedAccessLock && (
+          <ActivityBar
+            activeView={leftSidebarView}
+            sidebarOpen={leftSidebarOpen}
+            profileActive={profileOpen}
+            settingsActive={settingsOpen}
+            onSelectLeftView={handleToggleLeftView}
+            onOpenProfile={() => setProfileOpen(true)}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
+          />
+        )}
+
+        {/* Primary Left Sidebar + Resize Sash */}
+        {!focusMode && !sharedAccessLock && (
+          <>
+            <PrimarySidebar
+              isOpen={leftSidebarOpen}
+              width={leftSidebarWidth}
+              activeView={leftSidebarView}
+              onClose={() => setLeftSidebarOpen(false)}
+              activeTabId={activeTabId}
+              documents={documents}
+              activeDocId={activeDoc.id}
+              outline={outline}
+              activeHeadingId={activeHeadingId}
+              onJumpToHeading={handleJumpToPos}
+              onInsertToc={headerActions.onInsertToc}
+              onInsertSnippet={handleInsertSnippet}
+              onPickTemplate={handlePickTemplate}
+              onSelectDoc={handleSelectDoc}
+              onOpenSearchMatch={handleOpenSearchMatch}
+              onNewBlank={() => createFromTemplate(DOCUMENT_TEMPLATES[0])}
+              onOpenTemplates={() => setTemplatesOpen(true)}
+              onImportFile={() => fileInputRef.current?.click()}
+              onDuplicateDoc={handleDuplicateDoc}
+              onToggleStarDoc={(id) =>
+                setDocuments((prev) => {
+                  const next = prev.map((d) => (d.id === id ? { ...d, starred: !d.starred } : d));
+                  saveDocuments(next);
+                  return next;
+                })
+              }
+              onTrashDoc={handleTrashDoc}
+              onRestoreDoc={(id) => {
+                setDocuments((prev) => {
+                  const next = prev.map((d) => (d.id === id ? { ...d, trashed: false } : d));
+                  saveDocuments(next);
+                  return next;
+                });
+                handleSelectDoc(id);
+                notify('Restored document');
+              }}
+              onDeleteForever={(id) => {
+                setDocuments((prev) => {
+                  const next = prev.filter((d) => d.id !== id);
+                  saveDocuments(next);
+                  return next;
+                });
+                notify('Permanently deleted document');
+              }}
+              canEdit={mode === 'editing' && !isWelcomeActive}
+            />
+            {leftSidebarOpen && (
+              <div
+                data-dragging={draggingSash === 'left'}
+                onMouseDown={(e) => startSashResize('left', e)}
+                className="no-print ide-sash-x shrink-0 bg-transparent"
+              />
+            )}
+          </>
+        )}
+
+        {/* Center Workbench Column (Editor Tabs + Editor/Welcome + Bottom Panel) */}
+        <div className="print-block-reset flex min-w-0 flex-1 flex-col overflow-hidden">
+          {!sharedAccessLock && (
+            <EditorTabBar
+              openTabIds={openTabIds}
+              activeTabId={activeTabId}
+              documents={documents}
+              activeDoc={activeDoc}
+              saveState={saveState}
+              canEdit={mode === 'editing'}
+              outline={outline}
+              activeHeadingId={activeHeadingId}
+              zoom={zoom}
+              focusMode={focusMode}
+              onSelectTab={(tabId) => activateTab(tabId)}
+              onCloseTab={handleCloseTab}
+              onNewBlank={() => createFromTemplate(DOCUMENT_TEMPLATES[0])}
+              onRenameDoc={(title) => {
+                if (mode !== 'editing') return;
+                const liveJson = editor ? editor.getJSON() : activeDoc.content;
+                const words = computeDocumentStats(liveJson).words;
+                updateActiveDoc((d) => ({
+                  ...d,
+                  title,
+                  content: liveJson,
+                  versions: [
+                    createVersionSnapshot(
+                      { ...d, title, content: liveJson },
+                      'Renamed document',
+                      summarizeContentChange(words, words, d.title, title)
+                    ),
+                    ...d.versions,
+                  ].slice(0, 50),
+                }));
+              }}
+              onJumpToHeading={handleJumpToPos}
+              onOpenQuickOpen={() => openCommandPaletteWith('')}
+              onOpenPageSetup={() => mode === 'editing' && setPageSetupOpen(true)}
+              onToggleFocusMode={() => setFocusMode((v) => !v)}
+            />
+          )}
+
+          {/* Active Tab Content Area */}
+          <div className="print-block-reset flex min-h-0 flex-1 flex-col overflow-hidden">
+            {isWelcomeActive && (
+              <WelcomeTabView
+                documents={documents}
+                onCreateFromTemplate={handlePickTemplate}
+                onOpenDoc={handleSelectDoc}
+                onRestoreVersionAndOpen={handleRestoreVersionAndOpen}
+                onImportFile={() => fileInputRef.current?.click()}
+                onDuplicateDoc={handleDuplicateDoc}
+                onToggleStarDoc={(id) =>
+                  setDocuments((prev) => {
+                    const next = prev.map((d) => (d.id === id ? { ...d, starred: !d.starred } : d));
+                    saveDocuments(next);
+                    return next;
+                  })
+                }
+                onTrashDoc={handleTrashDoc}
+                onRestoreDoc={(id) => {
+                  setDocuments((prev) => {
+                    const next = prev.map((d) => (d.id === id ? { ...d, trashed: false } : d));
+                    saveDocuments(next);
+                    return next;
+                  });
+                  notify('Restored document');
+                }}
+                onDeleteForever={(id) => {
+                  setDocuments((prev) => {
+                    const next = prev.filter((d) => d.id !== id);
+                    saveDocuments(next);
+                    return next;
+                  });
+                  notify('Permanently deleted document');
+                }}
+                onOpenCommandPalette={() => openCommandPaletteWith('>')}
+                onOpenBottomPanel={() => {
+                  setBottomPanelTab('metrics');
+                  setBottomPanelOpen(true);
+                }}
+              />
+            )}
+
+            {/* Keep TipTap Editor mounted so Pagination & Selection survive Welcome tab switches */}
+            <div className={isWelcomeActive ? 'hidden' : 'print-block-reset flex min-h-0 flex-1 flex-col overflow-hidden'}>
+              {isSpreadsheet ? (
+                <SpreadsheetToolbar
+                  mode={mode}
+                  canEdit={mode === 'editing'}
+                  canDownload={canDownload}
+                  data={activeSpreadsheetData}
+                  selection={sheetSelection}
+                  zoom={zoom}
+                  canUndo={headerActions.canUndo}
+                  canRedo={headerActions.canRedo}
+                  formatPainterActive={Boolean(copiedSheetStyle)}
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  onChangeZoom={setZoom}
+                  onPrint={() => canDownload && window.print()}
+                  onOpenFind={() => headerActions.onOpenFindReplace(false)}
+                  onToggleFormatPainter={handleToggleSheetFormatPainter}
+                  onApplyStyle={handleSheetStyle}
+                  onApplyBorders={handleSheetBorders}
+                  onMergeCells={handleSheetMergeCells}
+                  onInsertFormula={handleSheetFormula}
+                  onSortColumn={handleSheetSort}
+                  onAddRows={(n) =>
+                    updateSpreadsheetData((prev) => ({ ...prev, rowCount: prev.rowCount + n }))
+                  }
+                  onAddCol={() =>
+                    updateSpreadsheetData((prev) => ({ ...prev, colCount: prev.colCount + 1 }))
+                  }
+                  onToggleFreezeRow={() =>
+                    updateSpreadsheetData((prev) => ({
+                      ...prev,
+                      frozenRows: prev.frozenRows === 1 ? 0 : 1,
+                    }))
+                  }
+                  onOpenComments={() => setRightPanel('comments')}
+                  onInsertLink={() => {
+                    const url = window.prompt('Masukkan URL tautan untuk sel aktif:');
+                    if (url && url.trim()) {
+                      const k = cellKey(sheetSelection.anchorRow, sheetSelection.anchorCol);
+                      updateSpreadsheetData((prev) => ({
+                        ...prev,
+                        cells: {
+                          ...prev.cells,
+                          [k]: {
+                            raw: prev.cells[k]?.raw || url.trim(),
+                            style: {
+                              ...(prev.cells[k]?.style || {}),
+                              underline: true,
+                              color: '#1a73e8',
+                            },
+                          },
+                        },
+                      }));
+                    }
+                  }}
+                  onInsertSummaryChart={() => handleSheetFormula('SUM')}
+                />
+              ) : isPresentation ? (
+                <PresentationToolbar
+                  editor={editor}
+                  editorTick={editorTick}
+                  mode={mode}
+                  canDownload={canDownload}
+                  pageSetup={activeDoc.pageSetup}
+                  presentationMeta={activeDoc.presentationMeta}
+                  zoom={zoom}
+                  canUndo={headerActions.canUndo}
+                  canRedo={headerActions.canRedo}
+                  formatPainterActive={Boolean(copiedFormat)}
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  onChangeZoom={setZoom}
+                  onPrint={() => canDownload && window.print()}
+                  onOpenFind={() => headerActions.onOpenFindReplace(false)}
+                  onToggleFormatPainter={handleToggleFormatPainter}
+                  onAddComment={handleStartComment}
+                  onAddNewSlide={handlePptAddSlide}
+                  onDuplicateSlide={handlePptDuplicateSlide}
+                  onApplySlideLayout={handlePptApplyLayout}
+                  onUpdatePageSetup={(pageSetup: PageSetup) => {
+                    if (mode !== 'editing') return;
+                    recordPageSetupHistory(activeDoc.pageSetup, pageSetup);
+                    updateActiveDoc((d) => ({ ...d, pageSetup }));
+                  }}
+                  onUpdatePresentationMeta={(presentationMeta: PresentationMeta) => {
+                    if (mode !== 'editing') return;
+                    updateActiveDoc((d) => ({ ...d, presentationMeta }));
+                  }}
+                  onStartSlideshow={() => setSlideshowOpen(true)}
+                  onOpenImage={() => mode === 'editing' && setImageDialogOpen(true)}
+                  onOpenLink={() => mode === 'editing' && setLinkDialogOpen(true)}
+                />
+              ) : (
+                <FormattingToolbar
+                  editor={editor}
+                  editorTick={editorTick}
+                  mode={mode}
+                  zoom={zoom}
+                  spellcheck={spellcheck}
+                  onToggleSpellcheck={() => setSpellcheck((v) => !v)}
+                  onChangeZoom={setZoom}
+                  onPrint={() => canDownload && window.print()}
+                  onOpenLink={() => mode === 'editing' && setLinkDialogOpen(true)}
+                  onOpenImage={() => mode === 'editing' && setImageDialogOpen(true)}
+                  onAddComment={handleStartComment}
+                  onOpenFind={() => headerActions.onOpenFindReplace(false)}
+                  activeBandAlign={
+                    activeBandEdit
+                      ? resolveUnifiedBand(
+                          activeDoc.headerFooter,
+                          activeBandEdit.pos,
+                          activeBandEdit.pageNum
+                        ).align
+                      : null
+                  }
+                  onAlignActiveBand={(align) => {
+                    if (activeBandEdit) {
+                      updateHeaderFooterAlign(activeBandEdit.pos, align, activeBandEdit.pageNum);
+                    }
+                  }}
+                  canDownload={canDownload}
+                  canUndo={headerActions.canUndo}
+                  canRedo={headerActions.canRedo}
+                  onUndo={handleUndo}
+                  onRedo={handleRedo}
+                  formatPainterActive={Boolean(copiedFormat)}
+                  onToggleFormatPainter={handleToggleFormatPainter}
+                  focusMode={focusMode}
+                  onExitFocusMode={() => setFocusMode(false)}
+                />
+              )}
+
+              {/* Split Horizontal Container (Main Paper Desk) */}
+              <div className="print-block-reset flex min-h-0 flex-1 overflow-hidden">
+                <main
+                  ref={scrollContainerRef}
+                  data-editor-scroll="true"
+                  className={`print-scroll-reset relative flex-1 overflow-auto bg-[var(--ide-bg-desk)] transition-colors ${
+                    darkPaper ? 'ide-dark-paper' : ''
+                  } ${copiedFormat && mode === 'editing' ? 'cursor-crosshair' : ''}`}
+                >
+                  {showRuler && !focusMode && !isSpreadsheet && !isPresentation && (
+                    <div className="no-print sticky top-0 z-15 min-w-max">
+                      <EditorRuler
+                        pageSetup={activeDoc.pageSetup}
+                        paperWidthPx={activeDoc.pageSetup.pageless ? undefined : paperWidthPx}
+                        zoom={zoom}
+                        canEdit={mode === 'editing'}
+                        onUpdateMargins={(left, right) =>
+                          mode === 'editing' &&
+                          updateActiveDoc((d) => ({
+                            ...d,
+                            pageSetup: {
+                              ...d.pageSetup,
+                              marginPreset: 'custom',
+                              margins: { ...d.pageSetup.margins, left, right },
+                            },
+                          }))
+                        }
+                        onCommitMargins={(before, after) => {
+                          const prevSetup: PageSetup = {
+                            ...activeDoc.pageSetup,
+                            margins: { ...activeDoc.pageSetup.margins, ...before },
+                          };
+                          const nextSetup: PageSetup = {
+                            ...activeDoc.pageSetup,
+                            marginPreset: 'custom',
+                            margins: { ...activeDoc.pageSetup.margins, ...after },
+                          };
+                          recordPageSetupHistory(prevSetup, nextSetup);
+                        }}
+                        onOpenPageSetup={() => mode === 'editing' && setPageSetupOpen(true)}
+                      />
+                    </div>
+                  )}
+
+                  {isSpreadsheet ? (
+                    <div className="flex h-full min-h-[calc(100vh-140px)] w-full flex-col p-0">
+                      <SpreadsheetCanvas
+                        data={activeSpreadsheetData}
+                        canEdit={mode === 'editing'}
+                        darkPaper={darkPaper}
+                        zoom={zoom}
+                        selection={sheetSelection}
+                        onChangeSelection={handleSheetSelectionChange}
+                        onChangeData={updateSpreadsheetData}
+                      />
+                      {/* Keep TipTap instance mounted cleanly in background while viewing spreadsheet */}
+                      <div className="hidden">
+                        <EditorContent editor={editor} />
+                      </div>
+                    </div>
+                  ) : activeDoc.pageSetup.pageless ? (
+                    <div className="w-full px-3 pt-3 pb-10">
+                      <div
+                        ref={paperRef}
+                        data-doc-kind={activeDoc.docKind || 'document'}
+                        style={{
+                          width: zoom > 100 ? `${zoom}%` : '100%',
+                          minHeight: '680px',
+                          backgroundColor: activeDoc.pageSetup.pageColor || '#FFFFFF',
+                          paddingTop: `${padTop}px`,
+                          paddingRight: `${padRight}px`,
+                          paddingBottom: `${padBottom}px`,
+                          paddingLeft: `${padLeft}px`,
+                        }}
+                        className="print-paper-reset pageless-surface relative flex flex-col justify-start rounded-[2px] border border-[var(--ide-border-strong)] shadow-none"
+                      >
+                        {(() => {
+                          const band = renderEditableBand('header', 1);
+                          if (!band) return null;
+                          return (
+                            <div
+                              style={{ left: 0, right: 0, top: 0 }}
+                              className="absolute z-25"
+                            >
+                              {band}
+                            </div>
+                          );
+                        })()}
+
+                        <div
+                          data-columns={activeDoc.pageSetup.columns || 1}
+                          onMouseDown={() => {
+                            if (activeBandEdit) {
+                              setActiveBandEdit(null);
+                              setBandOptionsOpen(false);
+                            }
+                          }}
+                          className="cakrawala-editor relative z-10 flex-1"
+                          style={{
+                            fontSize: `${11 * scale}pt`,
+                          }}
+                        >
+                          <EditorContent editor={editor} />
+                        </div>
+
+                        {(() => {
+                          const band = renderEditableBand('footer', 1);
+                          if (!band) return null;
+                          return (
+                            <div
+                              style={{ left: 0, right: 0, bottom: 0 }}
+                              className="absolute z-25"
+                            >
+                              {band}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="print-block-reset mx-auto flex min-w-max justify-center px-4 pt-4 pb-10">
+                      <div
+                        ref={paperRef}
+                        data-doc-kind={activeDoc.docKind || 'document'}
+                        style={{
+                          width: `${paperWidthPx}px`,
+                          minHeight: `${
+                            measuredPageCount * paperMinHeightPx +
+                            Math.max(0, measuredPageCount - 1) * 20
+                          }px`,
+                          paddingTop: `${padTop}px`,
+                          paddingRight: `${padRight}px`,
+                          paddingBottom: `${padBottom}px`,
+                          paddingLeft: `${padLeft}px`,
+                          backgroundColor: 'transparent',
+                        }}
+                        className="print-paper-reset relative flex shrink-0 flex-col justify-start"
+                      >
+                        {/* Physical Separated Paper Sheets (A4 uses 3D paper look, others stay crisp flat) */}
+                        <div className="no-print pointer-events-none absolute inset-x-0 top-0 z-0">
+                          {Array.from({ length: Math.max(1, measuredPageCount) }, (_, idx) => {
+                            const topPx = idx * (paperMinHeightPx + 20);
+                            return (
+                              <div
+                                key={idx}
+                                data-page-number={idx + 1}
+                                style={{
+                                  top: `${topPx}px`,
+                                  height: `${paperMinHeightPx}px`,
+                                  backgroundColor: activeDoc.pageSetup.pageColor || '#FFFFFF',
+                                }}
+                                className={`page-sheet-card absolute left-0 w-full ${
+                                  isA4Paper
+                                    ? 'page-sheet-a4-3d rounded-[3px] border border-black/20'
+                                    : 'rounded-[2px] border border-[var(--ide-border-strong)] shadow-none'
+                                }`}
+                              />
+                            );
+                          })}
+                        </div>
+
+                        {/* Interactive Direct-on-Paper Header & Footer Margin Zones (Google Docs Style) */}
+                        <div className="pointer-events-none absolute inset-x-0 top-0 z-25">
+                          {Array.from({ length: Math.max(1, measuredPageCount) }, (_, idx) => {
+                            const topPx = idx * (paperMinHeightPx + 20);
+                            const headerBand = renderEditableBand('header', idx + 1);
+                            const footerBand = renderEditableBand('footer', idx + 1);
+                            return (
+                              <div
+                                key={idx}
+                                style={{
+                                  top: `${topPx}px`,
+                                  height: `${paperMinHeightPx}px`,
+                                }}
+                                className="absolute left-0 w-full"
+                              >
+                                {headerBand && (
+                                  <div style={{ left: 0, right: 0, top: 0 }} className="absolute">
+                                    {headerBand}
+                                  </div>
+                                )}
+
+                                {footerBand && (
+                                  <div style={{ left: 0, right: 0, bottom: 0 }} className="absolute">
+                                    {footerBand}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Single Unified ProseMirror Document Surface across separated pages */}
+                        <div
+                          data-columns={isPresentation ? 1 : activeDoc.pageSetup.columns || 1}
+                          onMouseDown={() => {
+                            if (activeBandEdit) {
+                              setActiveBandEdit(null);
+                              setBandOptionsOpen(false);
+                            }
+                          }}
+                          className="cakrawala-editor relative z-10 flex-1"
+                          style={{
+                            fontSize: `${11 * scale}pt`,
+                          }}
+                        >
+                          <EditorContent editor={editor} />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </main>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Panel Sash + Drawer */}
+          {!focusMode && bottomPanelOpen && (
+            <>
+              <div
+                data-dragging={draggingSash === 'bottom'}
+                onMouseDown={(e) => startSashResize('bottom', e)}
+                className="no-print ide-sash-y shrink-0 bg-transparent"
+              />
+              <BottomPanel
+                isOpen={bottomPanelOpen}
+                height={bottomPanelHeight}
+                activeTab={bottomPanelTab}
+                onChangeTab={setBottomPanelTab}
+                onClose={() => setBottomPanelOpen(false)}
+                doc={activeDoc}
+                editor={editor}
+                editorTick={editorTick}
+                stats={stats}
+                canDownload={canDownload}
+                onDownloadDocx={headerActions.onDownloadDocx}
+                onDownloadPptx={headerActions.onDownloadPptx}
+                onDownloadCsv={headerActions.onDownloadCsv}
+                onDownloadPdf={headerActions.onDownloadPdf}
+                onDownloadMarkdown={headerActions.onDownloadMarkdown}
+                onDownloadHtml={headerActions.onDownloadHtml}
+                onDownloadText={headerActions.onDownloadText}
+                onDownloadJson={headerActions.onDownloadJson}
+                onPrint={headerActions.onPrint}
+              />
+            </>
+          )}
+        </div>
+
+        {/* Secondary Right Sidebar Sash + Inspector/Comments/Edit Log */}
+        {!focusMode && rightPanel && !isWelcomeActive && (
+          <>
+            <div
+              data-dragging={draggingSash === 'right'}
+              onMouseDown={(e) => startSashResize('right', e)}
+              className="no-print ide-sash-x shrink-0 bg-transparent"
+            />
+            <InspectorSidebar
+              panel={rightPanel}
+              width={rightSidebarWidth}
+              onChangePanel={setRightPanel}
+              onClose={() => setRightPanel(null)}
+              mode={mode}
+              doc={activeDoc}
+              userProfile={userProfile}
+              stats={stats}
+              onUpdatePageSetup={(pageSetup: PageSetup) => {
+                if (mode !== 'editing') return;
+                recordPageSetupHistory(activeDoc.pageSetup, pageSetup);
+                updateActiveDoc((d) => ({ ...d, pageSetup }));
+              }}
+              onUpdateHeaderFooter={(headerFooter: HeaderFooterConfig) => {
+                if (mode !== 'editing') return;
+                updateActiveDoc((d) => ({ ...d, headerFooter }));
+              }}
+              onOpenFullPageSetup={() => mode === 'editing' && setPageSetupOpen(true)}
+              comments={activeDoc.comments}
+              activeCommentId={activeCommentId}
+              pendingQuote={pendingCommentRange ? pendingCommentRange.quote : null}
+              onSubmitNewComment={handleSubmitNewComment}
+              onCancelNewComment={() => setPendingCommentRange(null)}
+              onSelectComment={handleSelectComment}
+              onReplyComment={(commentId, text) => {
+                if (mode === 'viewing') return;
+                updateActiveDoc((d) => ({
+                  ...d,
+                  comments: d.comments.map((c) =>
+                    c.id === commentId
+                      ? {
+                          ...c,
+                          replies: [
+                            ...c.replies,
+                            {
+                              id: generateId('rep'),
+                              author: getLocalAuthorName(),
+                              authorColor: '#2563EB',
+                              content: text,
+                              createdAt: new Date().toISOString(),
+                            },
+                          ],
+                        }
+                      : c
+                  ),
+                }));
+              }}
+              onToggleResolveComment={(commentId) => {
+                if (mode === 'viewing') return;
+                updateActiveDoc((d) => ({
+                  ...d,
+                  comments: d.comments.map((c) =>
+                    c.id === commentId ? { ...c, resolved: !c.resolved } : c
+                  ),
+                }));
+              }}
+              onDeleteComment={(commentId) => {
+                if (mode === 'viewing') return;
+                if (editor) {
+                  editor.commands.unsetComment(commentId);
+                }
+                const json = editor ? editor.getJSON() : activeDoc.content;
+                updateActiveDoc((d) => ({
+                  ...d,
+                  content: json,
+                  comments: d.comments.filter((c) => c.id !== commentId),
+                }));
+              }}
+            />
+          </>
+        )}
+      </div>
+
+      {/* Bottom VS Code Status Bar */}
+      {!focusMode && (
+        <StatusBar
+          isWelcomeActive={isWelcomeActive}
+          stats={stats}
+          pageSetup={activeDoc.pageSetup}
+          mode={mode}
+          zoom={zoom}
+          cursorContext={cursorContext}
+          selectionWords={selectionWords}
+          spellcheck={spellcheck}
+          showRuler={showRuler}
+          onChangeZoom={setZoom}
+          onOpenWordCount={() => setWordCountOpen(true)}
+          onTogglePageless={headerActions.onTogglePageless}
+          onToggleBottomPanel={() => setBottomPanelOpen((v) => !v)}
+          onToggleSpellcheck={headerActions.onToggleSpellcheck}
+          onToggleRuler={headerActions.onToggleRuler}
+          onToggleFocusMode={headerActions.onToggleFocusMode}
+        />
+      )}
+
+      {/* Contextual Selection Bubble Menu */}
+      {!isWelcomeActive && (
+        <SelectionBubbleMenu
+          editor={editor}
+          mode={mode}
+          onOpenLink={() => mode === 'editing' && setLinkDialogOpen(true)}
+          onAddComment={handleStartComment}
+        />
+      )}
+
+      {/* Floating Link Preview Bar when cursor rests inside a link */}
+      {linkFloating && !isWelcomeActive && (
+        <div
+          style={{ top: `${linkFloating.top}px`, left: `${linkFloating.left}px` }}
+          className="no-print fixed z-40 flex items-center gap-2 rounded-md border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] px-2.5 py-1.5 text-xs shadow-xl"
+        >
+          <a
+            href={linkFloating.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex max-w-[200px] items-center gap-1 truncate font-medium text-[var(--ide-accent)] hover:underline"
+          >
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{linkFloating.href}</span>
+          </a>
+          {mode === 'editing' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setLinkDialogOpen(true)}
+                title="Edit link"
+                className="rounded p-1 text-[var(--ide-text-muted)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
+              >
+                <Pencil className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  editor?.chain().focus().extendMarkRange('link').unsetLink().run();
+                  setLinkFloating(null);
+                }}
+                title="Remove link"
+                className="rounded p-1 text-[var(--ide-text-muted)] hover:bg-red-500/15 hover:text-red-400"
+              >
+                <Link2Off className="h-3 w-3" />
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Find & Replace */}
+      <FindReplaceBar
+        editor={editor}
+        isOpen={findOpen && !isWelcomeActive}
+        showReplace={findWithReplace}
+        canEdit={mode === 'editing'}
+        onClose={() => setFindOpen(false)}
+        onToggleReplace={setFindWithReplace}
+      />
+
+      {/* Unified Quick Open & Command Palette */}
+      <CommandPalette
+        isOpen={commandPaletteOpen}
+        initialPrefix={commandPalettePrefix}
+        items={commandItems}
+        documents={documents}
+        outline={outline}
+        onOpenDoc={handleSelectDoc}
+        onCreateFormat={handleCreateFormat}
+        onJumpToHeading={handleJumpToPos}
+        onClose={() => setCommandPaletteOpen(false)}
+      />
+
+      {/* Modals */}
+      <ShareModal
+        isOpen={shareOpen && !sharedAccessLock}
+        doc={getLiveDocForExport()}
+        onClose={() => setShareOpen(false)}
+        onUpdateShare={(share: ShareSettings) => updateActiveDoc((d) => ({ ...d, share }))}
+      />
+
+      <PageSetupModal
+        isOpen={pageSetupOpen && mode === 'editing'}
+        pageSetup={activeDoc.pageSetup}
+        onClose={() => setPageSetupOpen(false)}
+        onSave={(pageSetup: PageSetup) => {
+          recordPageSetupHistory(activeDoc.pageSetup, pageSetup);
+          updateActiveDoc((d) => ({ ...d, pageSetup }));
+        }}
+      />
+
+      <HeaderFooterModal
+        isOpen={headerFooterOpen && mode === 'editing'}
+        config={activeDoc.headerFooter}
+        onClose={() => setHeaderFooterOpen(false)}
+        onSave={(headerFooter: HeaderFooterConfig) =>
+          updateActiveDoc((d) => ({ ...d, headerFooter }))
+        }
+      />
+
+      <WordCountDialog
+        isOpen={wordCountOpen}
+        stats={stats}
+        onClose={() => setWordCountOpen(false)}
+      />
+
+      <TemplatesDialog
+        isOpen={templatesOpen}
+        onClose={() => setTemplatesOpen(false)}
+        onSelectTemplate={handlePickTemplate}
+      />
+
+      <TemplateAiModal
+        template={pendingAiTemplate}
+        onClose={() => setPendingAiTemplate(null)}
+        onUseStarter={(tpl) => createFromTemplate(tpl)}
+        onCreateGenerated={(tpl, generated) => createFromTemplate(tpl, generated)}
+      />
+
+      <InsertTableDialog
+        isOpen={tableDialogOpen && mode === 'editing'}
+        onClose={() => setTableDialogOpen(false)}
+        onInsert={(rows, cols, withHeaderRow) => {
+          editor?.chain().focus().insertTable({ rows, cols, withHeaderRow }).run();
+        }}
+      />
+
+      <InsertImageDialog
+        isOpen={imageDialogOpen && mode === 'editing'}
+        onClose={() => setImageDialogOpen(false)}
+        onInsert={({ src, alt, widthPct }) => {
+          editor
+            ?.chain()
+            .focus()
+            .setImage({ src, alt })
+            .updateAttributes('image', { widthPct, align: 'center' })
+            .run();
+        }}
+      />
+
+      <InsertLinkDialog
+        isOpen={linkDialogOpen && mode === 'editing'}
+        initialUrl={activeLinkAttrs.href || ''}
+        initialText={selectedTextForLink}
+        hasActiveLink={Boolean(editor?.isActive('link'))}
+        onClose={() => setLinkDialogOpen(false)}
+        onApply={(url, text) => {
+          if (!editor) return;
+          if (editor.state.selection.empty && text) {
+            editor
+              .chain()
+              .focus()
+              .insertContent(`<a href="${url}">${text}</a>`)
+              .run();
+          } else if (editor.isActive('link')) {
+            editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+          } else {
+            editor.chain().focus().setLink({ href: url }).run();
+          }
+        }}
+        onRemove={() => {
+          editor?.chain().focus().extendMarkRange('link').unsetLink().run();
+        }}
+      />
+
+      <SpecialCharsDialog
+        isOpen={specialCharsOpen && mode === 'editing'}
+        onClose={() => setSpecialCharsOpen(false)}
+        onInsertSymbol={(symbol) => {
+          editor?.chain().focus().insertContent(symbol).run();
+        }}
+      />
+
+      <ProfileDialog
+        isOpen={profileOpen}
+        profile={userProfile}
+        onSave={(next) => {
+          const clean = setLocalUserProfile(next);
+          setUserProfile(clean);
+          setDocuments((prevDocs) => {
+            const updatedDocs = prevDocs.map((d) => ({
+              ...d,
+              share: {
+                ...d.share,
+                collaborators: d.share.collaborators.map((c) =>
+                  c.role === 'owner'
+                    ? { ...c, name: clean.name, email: clean.email, avatarColor: clean.avatarColor }
+                    : c
+                ),
+              },
+            }));
+            saveDocuments(updatedDocs);
+            return updatedDocs;
+          });
+          notify(`Profile updated (${clean.name})`);
+        }}
+        onClose={() => setProfileOpen(false)}
+      />
+
+      <SettingsDialog
+        isOpen={settingsOpen}
+        ideTheme={ideTheme}
+        darkPaper={darkPaper}
+        showRuler={showRuler}
+        spellcheck={spellcheck}
+        zoom={zoom}
+        onSetIdeTheme={setIdeTheme}
+        onToggleDarkPaper={() => setDarkPaper((v) => !v)}
+        onToggleRuler={() => setShowRuler((v) => !v)}
+        onToggleSpellcheck={() => setSpellcheck((v) => !v)}
+        onSetZoom={setZoom}
+        onOpenPageSetup={() => mode === 'editing' && !isWelcomeActive && setPageSetupOpen(true)}
+        onClose={() => setSettingsOpen(false)}
+      />
+
+      <ShortcutsDialog isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+      <PresentationSlideshowModal
+        isOpen={slideshowOpen}
+        title={activeDoc.title}
+        content={editor ? editor.getJSON() : activeDoc.content}
+        pageColor={activeDoc.pageSetup.pageColor || '#FFFFFF'}
+        aspectRatio={activeDoc.presentationMeta?.aspectRatio || '16:9'}
+        transition={activeDoc.presentationMeta?.transition || 'fade'}
+        onClose={() => setSlideshowOpen(false)}
+      />
+
+      {/* Subtle Bottom Toast */}
+      {toast && (
+        <div className="no-print fixed bottom-9 left-1/2 z-50 -translate-x-1/2 rounded-md border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] px-3.5 py-1.5 text-[11.5px] font-medium text-[var(--ide-text)] shadow-xl">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;
