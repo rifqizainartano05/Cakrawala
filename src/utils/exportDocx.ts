@@ -409,10 +409,15 @@ async function convertBlockNodes(
       }
 
       case 'horizontalRule': {
+        const isKopRule = node.attrs?.variant === 'kop';
         output.push(
           new Paragraph({
-            border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: '334155', space: 4 } },
-            spacing: { before: 100, after: 140 },
+            border: {
+              bottom: isKopRule
+                ? { style: BorderStyle.THICK_THIN_SMALL_GAP, size: 24, color: '0F172A', space: 4 }
+                : { style: BorderStyle.SINGLE, size: 12, color: '334155', space: 4 },
+            },
+            spacing: { before: isKopRule ? 80 : 100, after: isKopRule ? 160 : 140 },
             children: [],
           })
         );

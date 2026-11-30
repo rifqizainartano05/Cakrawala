@@ -383,6 +383,20 @@
   margin: 1.25em 0;
 }
 
+.cakrawala-editor .ProseMirror hr[data-variant="kop"] {
+  border: none;
+  border-top: 4px solid #0f172a;
+  border-bottom: 1.5px solid #0f172a;
+  height: 7px;
+  background: transparent;
+  margin: 0.65em 0 1.15em 0;
+}
+
+.ide-dark-paper .cakrawala-editor .ProseMirror hr[data-variant="kop"] {
+  border-top-color: #e2e8f0;
+  border-bottom-color: #e2e8f0;
+}
+
 /* Callout Boxes */
 .cakrawala-editor .ProseMirror .doc-callout {
   border-radius: 6px;

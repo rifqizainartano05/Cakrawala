@@ -707,7 +707,7 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
     }`;
 
   return (
-    <header className="no-print relative z-30 select-none border-b border-[var(--ide-border)] bg-[var(--ide-bg-shell)]">
+    <header className="no-print relative z-40 select-none border-b border-[var(--ide-border)] bg-[var(--ide-bg-shell)]">
       {sharedSessionBanner?.active && (
         <div className="flex items-center justify-between border-b border-[var(--ide-border)] bg-[var(--ide-bg-active)] px-3 py-1 text-[11.5px] text-[var(--ide-text)]">
           <div className="flex items-center gap-2">
@@ -731,7 +731,7 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
       {!focusMode && (
         <div className="flex h-9 items-center justify-between gap-2 px-2.5">
           {/* Left: Architectural Logo + Menu Bar */}
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={actions.onOpenWelcomeTab}
@@ -786,7 +786,7 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
                           setHoveredSubmenu(null);
                         }
                       }}
-                      className={`rounded px-2 py-0.5 text-[12px] transition-colors ${
+                      className={`whitespace-nowrap rounded px-2 py-0.5 text-[12px] transition-colors ${
                         isOpen
                           ? 'bg-[var(--ide-bg-hover)] text-[var(--ide-text)]'
                           : 'text-[var(--ide-text-secondary)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]'

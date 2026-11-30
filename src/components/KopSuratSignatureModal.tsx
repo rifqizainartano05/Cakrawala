@@ -6,10 +6,9 @@ export type TemplateBuilderMode = 'kop' | 'signature' | null;
 
 interface KopSuratSignatureModalProps {
   mode: TemplateBuilderMode;
-  hasActiveDoc: boolean;
+  targetDocTitle?: string;
   onClose: () => void;
-  onInsertToActive: (nodes: JSONContent[], prependToTop?: boolean) => void;
-  onCreateNewWithNodes: (title: string, nodes: JSONContent[]) => void;
+  onApplyNodes: (nodes: JSONContent[], prependToTop?: boolean) => void;
 }
 
 const ID_MONTHS = [
@@ -104,10 +103,9 @@ function cropCanvasTransparentPadding(canvas: HTMLCanvasElement): string | null 
 
 export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
   mode,
-  hasActiveDoc,
+  targetDocTitle,
   onClose,
-  onInsertToActive,
-  onCreateNewWithNodes,
+  onApplyNodes,
 }) => {
   // Kop Surat states
   const [orgName, setOrgName] = useState('PT CAKRAWALA TEKNOLOGI NUSANTARA');
@@ -373,7 +371,7 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
       });
     }
 
-    nodes.push({ type: 'horizontalRule' });
+    nodes.push({ type: 'horizontalRule', attrs: { variant: 'kop' } });
 
     if (kopIncludeLetterHeader) {
       nodes.push({
@@ -564,9 +562,11 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
                   : 'Buat Tanda Tangan (Upload / Coret-coret)'}
               </h2>
               <p className="text-[11px] text-[var(--ide-text-muted)]">
-                {mode === 'kop'
-                  ? 'Upload logo instansi dan atur tata letak kop surat resmi'
-                  : 'Gambar tanda tangan digital langsung atau upload file gambar PNG/JPG'}
+                {targetDocTitle
+                  ? `Disisipkan ke dokumen: ${targetDocTitle}`
+                  : mode === 'kop'
+                    ? 'Upload logo instansi dan atur tata letak kop surat resmi'
+                    : 'Gambar tanda tangan digital langsung atau upload file gambar PNG/JPG'}
               </p>
             </div>
           </div>
@@ -952,45 +952,24 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
           </button>
 
           {mode === 'kop' ? (
-            <>
-              {hasActiveDoc && (
-                <button
-                  type="button"
-                  data-testid="kop-insert-active-btn"
-                  onClick={() => {
-                    onInsertToActive(buildKopNodes(false), true);
-                    onClose();
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded border border-[var(--ide-accent)] bg-[var(--ide-accent)]/15 px-3 py-1.5 text-xs font-medium text-[var(--ide-accent)] hover:bg-[var(--ide-accent)]/25"
-                >
-                  <Check className="h-3.5 w-3.5" />
-                  <span>Sisipkan ke Dokumen</span>
-                </button>
-              )}
-              <button
-                type="button"
-                data-testid="kop-create-doc-btn"
-                onClick={() => {
-                  onCreateNewWithNodes(orgName.trim() || 'Surat Resmi', buildKopNodes(true));
-                  onClose();
-                }}
-                className="inline-flex items-center gap-1.5 rounded bg-[var(--ide-accent)] px-3.5 py-1.5 text-xs font-semibold text-white hover:brightness-110"
-              >
-                <Stamp className="h-3.5 w-3.5" />
-                <span>Buat Surat Baru + Kop</span>
-              </button>
-            </>
+            <button
+              type="button"
+              data-testid="kop-apply-btn"
+              onClick={() => {
+                onApplyNodes(buildKopNodes(false), true);
+                onClose();
+              }}
+              className="inline-flex items-center gap-1.5 rounded bg-[var(--ide-accent)] px-4 py-1.5 text-xs font-semibold text-white hover:brightness-110"
+            >
+              <Check className="h-3.5 w-3.5" />
+              <span>Sisipkan Kop Surat</span>
+            </button>
           ) : (
             <button
               type="button"
               data-testid="signature-apply-btn"
               onClick={() => {
-                const nodes = buildSignatureNodes();
-                if (hasActiveDoc) {
-                  onInsertToActive(nodes, false);
-                } else {
-                  onCreateNewWithNodes('Dokumen Bertanda Tangan', nodes);
-                }
+                onApplyNodes(buildSignatureNodes(), false);
                 onClose();
               }}
               className="inline-flex items-center gap-1.5 rounded bg-[var(--ide-accent)] px-4 py-1.5 text-xs font-semibold text-white hover:brightness-110"

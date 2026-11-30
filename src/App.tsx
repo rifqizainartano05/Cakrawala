@@ -253,6 +253,31 @@ export function App() {
 
   const isWelcomeActive = !sharedDoc && activeTabId === WELCOME_TAB_ID;
 
+  const openedWordTargetDoc = useMemo(() => {
+    if (sharedDoc) {
+      return sharedDoc.docKind !== 'spreadsheet' && sharedDoc.docKind !== 'presentation'
+        ? sharedDoc
+        : null;
+    }
+    const isWordLike = (d: DocumentRecord | undefined): d is DocumentRecord =>
+      Boolean(d && !d.trashed && d.docKind !== 'spreadsheet' && d.docKind !== 'presentation');
+
+    if (!isWelcomeActive && isWordLike(activeDoc)) return activeDoc;
+
+    const byActiveId = documents.find((d) => d.id === activeDocId);
+    if (openTabIds.includes(activeDocId) && isWordLike(byActiveId)) return byActiveId;
+
+    for (let i = openTabIds.length - 1; i >= 0; i -= 1) {
+      const tid = openTabIds[i];
+      if (tid === WELCOME_TAB_ID) continue;
+      const found = documents.find((d) => d.id === tid);
+      if (isWordLike(found)) return found;
+    }
+
+    if (isWordLike(activeDoc)) return activeDoc;
+    return documents.find((d) => isWordLike(d)) || null;
+  }, [sharedDoc, isWelcomeActive, activeDoc, documents, activeDocId, openTabIds]);
+
   // Workbench Layout & Theme States
   const [ideTheme, setIdeTheme] = useState<'dark' | 'light'>(loadSavedIdeTheme);
   const [darkPaper, setDarkPaper] = useState<boolean>(loadSavedDarkPaper);
@@ -4125,30 +4150,110 @@ export function App() {
 
       <KopSuratSignatureModal
         mode={builderModalMode}
-        hasActiveDoc={!isWelcomeActive && mode === 'editing' && !isSpreadsheet}
+        targetDocTitle={openedWordTargetDoc?.title}
         onClose={() => setBuilderModalMode(null)}
-        onInsertToActive={(nodes, prependToTop) => {
-          if (!editor || mode !== 'editing' || isWelcomeActive) return;
-          if (prependToTop) {
-            editor.chain().focus('start').insertContentAt(0, nodes).run();
-          } else {
-            editor.chain().focus('end').insertContent(nodes).run();
+        onApplyNodes={(nodes, prependToTop) => {
+          const isNodeDocBlank = (content: JSONContent | undefined): boolean => {
+            const arr = Array.isArray(content?.content) ? content.content : [];
+            if (arr.length === 0) return true;
+            if (arr.length > 1) return false;
+            const only = arr[0];
+            return only?.type === 'paragraph' && (!only.content || only.content.length === 0);
+          };
+
+          if (openedWordTargetDoc) {
+            if (!sharedAccessLock && mode !== 'editing') {
+              setMode('editing');
+            }
+            const isCurrentlyVisible =
+              openedWordTargetDoc.id === activeDoc.id &&
+              !isWelcomeActive &&
+              !isSpreadsheet &&
+              !isPresentation &&
+              Boolean(editor);
+
+            if (isCurrentlyVisible && editor) {
+              const blankDoc = isNodeDocBlank(editor.getJSON());
+              if (prependToTop) {
+                if (blankDoc) {
+                  editor.commands.setContent(
+                    { type: 'doc', content: [...nodes, { type: 'paragraph' }] },
+                    { emitUpdate: false }
+                  );
+                } else {
+                  editor.chain().focus('start').insertContentAt(0, nodes).run();
+                }
+              } else if (blankDoc) {
+                editor.commands.setContent({ type: 'doc', content: nodes }, { emitUpdate: false });
+              } else {
+                editor.chain().focus('end').insertContent(nodes).run();
+              }
+              const updatedJson = editor.getJSON();
+              updateActiveDoc((d) => ({ ...d, content: updatedJson }));
+              notify(
+                prependToTop
+                  ? `Kop surat disisipkan ke "${openedWordTargetDoc.title}"`
+                  : `Tanda tangan disisipkan ke "${openedWordTargetDoc.title}"`
+              );
+              return;
+            }
+
+            const existingNodes = Array.isArray(openedWordTargetDoc.content?.content)
+              ? openedWordTargetDoc.content.content
+              : [];
+            const blankTarget = isNodeDocBlank(openedWordTargetDoc.content);
+            const mergedContent = blankTarget
+              ? prependToTop
+                ? [...nodes, { type: 'paragraph' }]
+                : nodes
+              : prependToTop
+                ? [...nodes, ...existingNodes]
+                : [...existingNodes, ...nodes];
+            const nextContent: JSONContent = { type: 'doc', content: mergedContent };
+
+            if (openedWordTargetDoc.id === activeDoc.id && editor) {
+              editor.commands.setContent(nextContent, { emitUpdate: false });
+              updateActiveDoc((d) => ({ ...d, content: nextContent }));
+            } else {
+              const editorName = getLocalUserProfile().name;
+              setDocuments((prev) => {
+                const next = prev.map((d) =>
+                  d.id === openedWordTargetDoc.id
+                    ? {
+                        ...d,
+                        content: nextContent,
+                        lastEditedBy: editorName,
+                        updatedAt: new Date().toISOString(),
+                      }
+                    : d
+                );
+                saveDocuments(next);
+                return next;
+              });
+            }
+            activateTab(openedWordTargetDoc.id);
+            notify(
+              prependToTop
+                ? `Kop surat disisipkan ke "${openedWordTargetDoc.title}"`
+                : `Tanda tangan disisipkan ke "${openedWordTargetDoc.title}"`
+            );
+            return;
           }
-          const updatedJson = editor.getJSON();
-          updateActiveDoc((d) => ({ ...d, content: updatedJson }));
-          notify(prependToTop ? 'Kop surat berhasil disisipkan' : 'Tanda tangan berhasil disisipkan');
-        }}
-        onCreateNewWithNodes={(title, nodes) => {
+
+          const fallbackTitle = prependToTop ? 'Surat Resmi' : 'Dokumen Bertanda Tangan';
           createFromTemplate(
             {
               ...BLANK_DOCUMENT_TEMPLATE,
-              title,
-              name: title,
-              content: { type: 'doc', content: nodes },
+              title: fallbackTitle,
+              name: fallbackTitle,
+              content: { type: 'doc', content: prependToTop ? [...nodes, { type: 'paragraph' }] : nodes },
             },
-            { title, content: { type: 'doc', content: nodes } }
+            {
+              title: fallbackTitle,
+              content: { type: 'doc', content: prependToTop ? [...nodes, { type: 'paragraph' }] : nodes },
+            }
           );
-          notify(`Dokumen "${title}" berhasil dibuat`);
+          notify(`Dokumen "${fallbackTitle}" berhasil dibuat`);
         }}
       />
 

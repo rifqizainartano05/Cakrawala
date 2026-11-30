@@ -257,6 +257,7 @@ export function exportAsHtml(doc: DocumentRecord, bodyHtml: string): void {
     th { background: #F8FAFC; font-weight: 600; }
     table[data-borderless="true"] th, table[data-borderless="true"] td { border: none; background: transparent; padding: 4px 8px; }
     hr { border: none; border-top: 2px solid #334155; margin: 14px 0; }
+    hr[data-variant="kop"] { border: none; border-top: 4px solid #0F172A; border-bottom: 1.5px solid #0F172A; height: 7px; background: transparent; margin: 10px 0 16px; }
     [data-page-break="true"] { page-break-after: always; border-top: 1px dashed #CBD5E1; margin: 24px 0; }
     [data-callout] { border-left: 4px solid #2563EB; background: #EFF6FF; padding: 12px 16px; border-radius: 6px; margin: 12px 0; }
     img { max-width: 100%; height: auto; }

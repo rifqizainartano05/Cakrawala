@@ -16,6 +16,7 @@ import { Callout } from './extensions/Callout';
 import { CommentMark } from './extensions/CommentMark';
 import { SearchReplace } from './extensions/SearchReplace';
 import { CustomImage } from './extensions/CustomImage';
+import { CustomHorizontalRule } from './extensions/CustomHorizontalRule';
 import { CustomTable, CustomTableCell, CustomTableHeader } from './extensions/CustomTableCell';
 import { Pagination } from './extensions/Pagination';
 
@@ -25,6 +26,7 @@ export function createEditorExtensions(
 ): Extensions {
   const base: Extensions = [
     StarterKit.configure({
+      horizontalRule: false,
       heading: { levels: [1, 2, 3, 4, 5, 6] },
       link: {
         openOnClick: false,
@@ -32,6 +34,7 @@ export function createEditorExtensions(
         linkOnPaste: true,
       },
     }),
+    CustomHorizontalRule,
     TextStyleKit,
     Highlight.configure({ multicolor: true }),
     TextAlign.configure({ types: ['heading', 'paragraph'] }),

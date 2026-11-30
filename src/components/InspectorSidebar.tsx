@@ -796,9 +796,6 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                 Kepada, jam, tanggal, bulan, tahun &amp; keterangan
               </div>
             </div>
-            <span className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--ide-accent)]">
-              {openTasksCount} aktif
-            </span>
           </div>
 
           <div className="flex-1 space-y-3 overflow-y-auto p-2.5">

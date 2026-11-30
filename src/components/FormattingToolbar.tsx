@@ -293,7 +293,7 @@ export const FormattingToolbar: React.FC<FormattingToolbarProps> = ({
     <div
       ref={toolbarRef}
       data-testid="docs-toolbar"
-      className="no-print relative z-50 select-none border-b border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] px-2.5 py-1"
+      className="no-print relative z-30 select-none border-b border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] px-2.5 py-1"
     >
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-0.5">
         {focusMode && (

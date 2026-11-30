@@ -391,7 +391,7 @@ export const SpreadsheetCanvas: React.FC<SpreadsheetCanvasProps> = ({
       <div
         ref={scrollRef}
         onScroll={(e) => setScrollTop((e.currentTarget as HTMLDivElement).scrollTop)}
-        className="relative flex-1 overflow-auto"
+        className="relative z-10 flex-1 overflow-auto"
       >
         <div style={{ width: `${totalWidth}px`, minHeight: `${COL_HEADER_HEIGHT + data.rowCount * rowHeight + 44}px` }}>
           {/* Sticky Top Column Header Row (A .. Z ..) */}

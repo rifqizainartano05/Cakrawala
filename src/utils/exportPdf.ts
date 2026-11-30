@@ -287,19 +287,41 @@ async function convertPdfNodes(
       }
 
       case 'horizontalRule': {
+        const isKopRule = node.attrs?.variant === 'kop';
         items.push({
-          canvas: [
-            {
-              type: 'line',
-              x1: 0,
-              y1: 0,
-              x2: contentWidthPt,
-              y2: 0,
-              lineWidth: 1.5,
-              lineColor: '#334155',
-            },
-          ],
-          margin: [0, 6, 0, 10],
+          canvas: isKopRule
+            ? [
+                {
+                  type: 'line',
+                  x1: 0,
+                  y1: 0,
+                  x2: contentWidthPt,
+                  y2: 0,
+                  lineWidth: 3.2,
+                  lineColor: '#0F172A',
+                },
+                {
+                  type: 'line',
+                  x1: 0,
+                  y1: 4.5,
+                  x2: contentWidthPt,
+                  y2: 4.5,
+                  lineWidth: 1,
+                  lineColor: '#0F172A',
+                },
+              ]
+            : [
+                {
+                  type: 'line',
+                  x1: 0,
+                  y1: 0,
+                  x2: contentWidthPt,
+                  y2: 0,
+                  lineWidth: 1.5,
+                  lineColor: '#334155',
+                },
+              ],
+          margin: isKopRule ? [0, 6, 0, 12] : [0, 6, 0, 10],
         });
         break;
       }

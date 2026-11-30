@@ -101,7 +101,7 @@ export const EditorTabBar: React.FC<EditorTabBarProps> = ({
   const paperDims = resolvePaperDimensions(activeDoc.pageSetup);
 
   return (
-    <div className="no-print shrink-0 select-none">
+    <div className="no-print relative z-[35] shrink-0 select-none">
       {/* VS Code Tab Strip */}
       <div className="flex h-[35px] items-stretch justify-between border-b border-[var(--ide-border)] bg-[var(--ide-bg-tab-well)]">
         <div className="flex min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:none]">
