@@ -291,7 +291,9 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
             label: 'Panel Tambahan',
             children: [
               { label: 'Inspektur Halaman', checked: rightPanel === 'inspector', onClick: () => onToggleRightPanel('inspector') },
-              { label: 'Panel Slide & Halaman AI', shortcut: 'Ctrl+J', checked: showBottomPanel, onClick: actions.onToggleBottomPanel },
+              ...(isPptDoc && !isWelcomeActive
+                ? [{ label: 'Panel Daftar Slide', shortcut: 'Ctrl+J', checked: showBottomPanel, onClick: actions.onToggleBottomPanel }]
+                : []),
               { label: 'Pusat Perintah…', shortcut: 'Ctrl+P', onClick: () => actions.onOpenCommandPalette('') },
             ],
           },
@@ -305,7 +307,9 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
       { divider: true },
       { label: 'Primary Sidebar', shortcut: 'Ctrl+Shift+B', checked: showLeftSidebar, onClick: actions.onToggleOutline },
       { label: 'Secondary Inspector', checked: rightPanel !== null, onClick: () => actions.onToggleRightPanel('inspector') },
-      { label: 'Panel Slide & Halaman AI', shortcut: 'Ctrl+J', checked: showBottomPanel, onClick: actions.onToggleBottomPanel },
+      ...(isPptDoc && !isWelcomeActive
+        ? [{ label: 'Panel Daftar Slide', shortcut: 'Ctrl+J', checked: showBottomPanel, onClick: actions.onToggleBottomPanel }]
+        : []),
 
     ...(isSheetDoc
       ? [
@@ -394,7 +398,6 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
           { label: 'Bekukan Baris 1', checked: doc.spreadsheet?.frozenRows === 1, disabled: !canEdit, onClick: () => actions.onSheetFreezeRow?.() },
         ],
         Tools: [
-          { label: 'Panel Halaman & AI', shortcut: 'Ctrl+J', onClick: actions.onToggleBottomPanel },
           { label: 'Sheet Inspector', onClick: () => onToggleRightPanel('inspector') },
           { label: 'Review Comments', onClick: () => onToggleRightPanel('comments') },
           { label: 'Berikan Tugas', onClick: () => onToggleRightPanel('activity') },
@@ -477,7 +480,7 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
         ],
         Tools: [
           { label: 'Word Count & Slide Stats', shortcut: 'Ctrl+Shift+C', onClick: actions.onOpenWordCount },
-          { label: 'Panel Slide & Generate AI', shortcut: 'Ctrl+J', onClick: actions.onToggleBottomPanel },
+          { label: 'Panel Daftar Slide & Generate AI', shortcut: 'Ctrl+J', onClick: actions.onToggleBottomPanel },
           { label: 'Review Comments', onClick: () => onToggleRightPanel('comments') },
           { label: 'Berikan Tugas', onClick: () => onToggleRightPanel('activity') },
         ],
@@ -732,7 +735,7 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
             <button
               type="button"
               onClick={actions.onOpenWelcomeTab}
-              title="Cakrawala Docs — Open Welcome Tab"
+              title="Cakrawala — Open Welcome Tab"
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--ide-accent)] transition hover:bg-[var(--ide-bg-hover)]"
             >
               <svg
@@ -887,14 +890,17 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
             >
               <PanelLeft className="h-3.5 w-3.5" />
             </button>
-            <button
-              type="button"
-              onClick={onToggleBottomPanel}
-              title="Toggle Panel Slide & Halaman AI (Ctrl+J)"
-              className={iconBtnCls(showBottomPanel)}
-            >
-              <PanelBottom className="h-3.5 w-3.5" />
-            </button>
+            {isPptDoc && !isWelcomeActive && (
+              <button
+                type="button"
+                data-testid="titlebar-panel-toggle-btn"
+                onClick={onToggleBottomPanel}
+                title="Toggle Panel Daftar Slide (Ctrl+J)"
+                className={iconBtnCls(showBottomPanel)}
+              >
+                <PanelBottom className="h-3.5 w-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onToggleRightPanel('inspector')}

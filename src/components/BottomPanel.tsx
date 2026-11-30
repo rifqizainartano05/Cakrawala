@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import type { JSONContent } from '@tiptap/core';
-import { FileText, Layers, Plus, Presentation, Sparkles, X } from 'lucide-react';
+import { Layers, Plus, Presentation, Sparkles, X } from 'lucide-react';
 import { splitSlidesFromJson } from './PresentationToolbar';
 import type { DocumentKind, DocumentStats, HeadingOutlineItem } from '../types/document';
 
@@ -24,41 +24,267 @@ interface BottomPanelProps {
   onOpenGenerateAi?: () => void;
 }
 
+function isDarkHexColor(hex?: string): boolean {
+  if (!hex || !hex.startsWith('#')) return false;
+  const clean = hex.slice(1);
+  if (clean.length !== 6 && clean.length !== 3) return false;
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum < 0.45;
+}
+
 function extractTextFromJsonNode(node: JSONContent | undefined): string {
   if (!node) return '';
   if (typeof node.text === 'string') return node.text;
   if (!Array.isArray(node.content)) return '';
-  return node.content.map((child) => extractTextFromJsonNode(child)).join(' ').replace(/\s+/g, ' ').trim();
+  return node.content
+    .map((child) => extractTextFromJsonNode(child))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-function summarizeSlidePreview(nodes: JSONContent[]): { title: string; subtitle: string; blockCount: number } {
-  let title = '';
-  const bodyLines: string[] = [];
-
+function extractSlideTitle(nodes: JSONContent[]): string {
   for (const node of nodes) {
-    const text = extractTextFromJsonNode(node);
-    if (!text) continue;
-    if (!title && node.type === 'heading') {
-      title = text;
-    } else if (!title && bodyLines.length === 0) {
-      title = text;
-    } else {
-      bodyLines.push(text);
-    }
+    if (node.type === 'pageBreak') continue;
+    const t = extractTextFromJsonNode(node);
+    if (t) return t;
   }
-
-  return {
-    title: title || 'Slide kosong',
-    subtitle: bodyLines.join(' · ') || 'Klik untuk mengedit atau tambahkan konten slide',
-    blockCount: nodes.filter((n) => n.type !== 'pageBreak').length,
-  };
+  return 'Slide kosong';
 }
+
+const renderMiniInline = (nodes: JSONContent[] | undefined, darkBg: boolean): React.ReactNode => {
+  if (!nodes || nodes.length === 0) return '\u00A0';
+  return nodes.map((node, i) => {
+    if (node.type === 'hardBreak') return <br key={`br-${i}`} />;
+    if (node.type === 'image' && node.attrs?.src) {
+      return (
+        <img
+          key={`inline-img-${i}`}
+          src={String(node.attrs.src)}
+          alt=""
+          style={{ maxHeight: 160, width: String(node.attrs.widthPct || '60%'), display: 'inline-block' }}
+        />
+      );
+    }
+    if (node.type !== 'text') {
+      return <React.Fragment key={`n-${i}`}>{renderMiniInline(node.content, darkBg)}</React.Fragment>;
+    }
+    const marks = node.marks || [];
+    const textStyle = marks.find((m) => m.type === 'textStyle')?.attrs || {};
+    const highlight = marks.find((m) => m.type === 'highlight')?.attrs;
+    const isBold = marks.some((m) => m.type === 'bold');
+    const isItalic = marks.some((m) => m.type === 'italic');
+    const isUnderline = marks.some((m) => m.type === 'underline');
+    const isStrike = marks.some((m) => m.type === 'strike');
+    const isCode = marks.some((m) => m.type === 'code');
+
+    const deco = [isUnderline ? 'underline' : '', isStrike ? 'line-through' : '']
+      .filter(Boolean)
+      .join(' ');
+
+    return (
+      <span
+        key={`t-${i}`}
+        style={{
+          fontWeight: isBold ? 700 : undefined,
+          fontStyle: isItalic ? 'italic' : undefined,
+          textDecoration: deco || undefined,
+          color: textStyle.color || undefined,
+          fontSize: textStyle.fontSize || undefined,
+          fontFamily: textStyle.fontFamily || undefined,
+          backgroundColor: highlight?.color || (isCode ? (darkBg ? '#334155' : '#F1F5F9') : undefined),
+          padding: isCode ? '0 3px' : undefined,
+          borderRadius: isCode ? '3px' : undefined,
+        }}
+      >
+        {node.text}
+      </span>
+    );
+  });
+};
+
+const renderMiniBlocks = (nodes: JSONContent[] | undefined, darkBg: boolean): React.ReactNode => {
+  if (!nodes || nodes.length === 0) return null;
+  return nodes.map((node, idx) => {
+    if (node.type === 'pageBreak') return null;
+
+    if (node.type === 'heading') {
+      const lvl = Number(node.attrs?.level || 1);
+      const fs = lvl === 1 ? '28px' : lvl === 2 ? '21px' : lvl === 3 ? '17px' : '15px';
+      return (
+        <div
+          key={`h-${idx}`}
+          style={{
+            fontSize: fs,
+            fontWeight: 700,
+            lineHeight: 1.25,
+            marginBottom: '10px',
+            textAlign: (node.attrs?.textAlign as React.CSSProperties['textAlign']) || 'left',
+          }}
+        >
+          {renderMiniInline(node.content, darkBg)}
+        </div>
+      );
+    }
+
+    if (node.type === 'paragraph') {
+      return (
+        <p
+          key={`p-${idx}`}
+          style={{
+            fontSize: '15px',
+            lineHeight: 1.5,
+            marginBottom: '8px',
+            textAlign: (node.attrs?.textAlign as React.CSSProperties['textAlign']) || 'left',
+          }}
+        >
+          {renderMiniInline(node.content, darkBg)}
+        </p>
+      );
+    }
+
+    if (node.type === 'bulletList' || node.type === 'orderedList' || node.type === 'taskList') {
+      const isOrdered = node.type === 'orderedList';
+      return (
+        <div key={`list-${idx}`} style={{ marginBottom: '8px', paddingLeft: '18px' }}>
+          {(node.content || []).map((li, liIdx) => (
+            <div key={`li-${liIdx}`} style={{ display: 'flex', gap: '8px', marginBottom: '4px', fontSize: '15px' }}>
+              <span style={{ opacity: 0.75, fontWeight: 600 }}>
+                {node.type === 'taskList' ? (li.attrs?.checked ? '☑' : '☐') : isOrdered ? `${liIdx + 1}.` : '•'}
+              </span>
+              <div style={{ flex: 1 }}>{renderMiniBlocks(li.content, darkBg)}</div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    if (node.type === 'blockquote') {
+      return (
+        <div
+          key={`bq-${idx}`}
+          style={{
+            borderLeft: '4px solid #94A3B8',
+            paddingLeft: '14px',
+            fontStyle: 'italic',
+            opacity: 0.85,
+            marginBottom: '10px',
+          }}
+        >
+          {renderMiniBlocks(node.content, darkBg)}
+        </div>
+      );
+    }
+
+    if (node.type === 'callout') {
+      return (
+        <div
+          key={`co-${idx}`}
+          style={{
+            borderLeft: '5px solid #2563EB',
+            backgroundColor: darkBg ? 'rgba(37,99,235,0.18)' : '#EFF6FF',
+            padding: '10px 14px',
+            borderRadius: '6px',
+            marginBottom: '10px',
+          }}
+        >
+          {renderMiniBlocks(node.content, darkBg)}
+        </div>
+      );
+    }
+
+    if (node.type === 'horizontalRule') {
+      return (
+        <hr
+          key={`hr-${idx}`}
+          style={{
+            border: 'none',
+            borderTop: `2px solid ${darkBg ? '#475569' : '#CBD5E1'}`,
+            margin: '12px 0',
+          }}
+        />
+      );
+    }
+
+    if (node.type === 'image' && node.attrs?.src) {
+      const align = String(node.attrs?.align || 'center');
+      const justify = align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center';
+      return (
+        <div key={`img-${idx}`} style={{ display: 'flex', justifyContent: justify, margin: '8px 0' }}>
+          <img
+            src={String(node.attrs.src)}
+            alt={String(node.attrs.alt || '')}
+            style={{
+              width: String(node.attrs.widthPct || '70%'),
+              maxWidth: '100%',
+              maxHeight: '260px',
+              objectFit: 'contain',
+              borderRadius: '3px',
+            }}
+          />
+        </div>
+      );
+    }
+
+    if (node.type === 'table') {
+      const isBorderless = Boolean(node.attrs?.borderless);
+      return (
+        <table
+          key={`tbl-${idx}`}
+          style={{
+            width: '100%',
+            borderCollapse: 'collapse',
+            marginBottom: '10px',
+            fontSize: '13px',
+          }}
+        >
+          <tbody>
+            {(node.content || []).map((row, rIdx) => (
+              <tr key={`r-${rIdx}`}>
+                {(row.content || []).map((cell, cIdx) => {
+                  const isTh = cell.type === 'tableHeader';
+                  const bg = cell.attrs?.backgroundColor || (isTh && !isBorderless ? '#F1F5F9' : undefined);
+                  return (
+                    <td
+                      key={`c-${cIdx}`}
+                      style={{
+                        border: isBorderless ? 'none' : `1px solid ${darkBg ? '#475569' : '#CBD5E1'}`,
+                        padding: '6px 10px',
+                        backgroundColor: bg,
+                        color: bg && !darkBg ? '#0F172A' : undefined,
+                        fontWeight: isTh ? 700 : undefined,
+                        verticalAlign: 'top',
+                      }}
+                    >
+                      {renderMiniBlocks(cell.content, darkBg)}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      );
+    }
+
+    return null;
+  });
+};
 
 export const BottomPanel: React.FC<BottomPanelProps> = ({
   isOpen,
   height,
   onClose,
-  stats,
   isWelcomeActive = false,
   docKind = 'document',
   content,
@@ -66,10 +292,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
   pageColor = '#ffffff',
   activeSlideIndex = 0,
   canEdit = true,
-  outline = [],
   onSelectSlide,
-  onSelectPage,
-  onSelectHeading,
   onAddSlide,
   onOpenGenerateAi,
 }) => {
@@ -79,18 +302,14 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
     return splitSlidesFromJson(content);
   }, [isPresentation, content]);
 
-  const pageNumbers = useMemo(() => {
-    const count = Math.max(1, stats.estimatedPages || 1);
-    return Array.from({ length: count }, (_, idx) => idx + 1);
-  }, [stats.estimatedPages]);
+  if (!isOpen || !isPresentation) return null;
 
-  if (!isOpen) return null;
-
-  const panelTitle = isWelcomeActive
-    ? 'NAVIGASI DOKUMEN & SLIDE'
-    : isPresentation
-      ? `DAFTAR SLIDE (1 – ${slides.length})`
-      : `NAVIGATOR HALAMAN (${pageNumbers.length} hal)`;
+  const baseW = 960;
+  const baseH = aspectRatio === '4:3' ? 720 : 540;
+  const thumbW = 224;
+  const scale = thumbW / baseW;
+  const thumbH = Math.round(baseH * scale);
+  const darkSlideBg = isDarkHexColor(pageColor);
 
   return (
     <div
@@ -100,24 +319,19 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
     >
       {/* Header Bar */}
       <div className="flex h-8 shrink-0 items-center justify-between border-b border-[var(--ide-border)] px-3 select-none">
-        <div className="flex items-center gap-2 min-w-0">
-          {isPresentation ? (
-            <Presentation className="h-3.5 w-3.5 shrink-0 text-[var(--ide-accent)]" />
-          ) : (
-            <Layers className="h-3.5 w-3.5 shrink-0 text-[var(--ide-accent)]" />
-          )}
+        <div className="flex min-w-0 items-center gap-2">
+          <Presentation className="h-3.5 w-3.5 shrink-0 text-[var(--ide-accent)]" />
           <span className="truncate font-mono text-[10.5px] font-semibold uppercase tracking-wider text-[var(--ide-text-bright)]">
-            {panelTitle}
+            DAFTAR SLIDE (1 – {slides.length})
           </span>
-          {isPresentation && (
-            <span className="rounded bg-[var(--ide-bg-panel)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ide-text-muted)]">
-              Slides {aspectRatio}
-            </span>
-          )}
+          <span className="inline-flex items-center gap-1 rounded bg-[var(--ide-bg-panel)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ide-text-muted)]">
+            <Layers className="h-2.5 w-2.5" />
+            Slides {aspectRatio}
+          </span>
         </div>
 
         <div className="flex items-center gap-1.5">
-          {isPresentation && onAddSlide && canEdit && (
+          {onAddSlide && canEdit && (
             <button
               type="button"
               data-testid="bottom-panel-add-slide-btn"
@@ -130,13 +344,13 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
             </button>
           )}
 
-          {!isWelcomeActive && onOpenGenerateAi && (
+          {onOpenGenerateAi && (
             <button
               type="button"
               data-testid="bottom-panel-generate-ai-btn"
               onClick={onOpenGenerateAi}
               className="inline-flex h-6 items-center gap-1 rounded bg-[var(--ide-accent)] px-2.5 text-[11px] font-semibold text-white transition hover:brightness-110"
-              title="Generate konten otomatis dengan AI"
+              title="Generate rangkaian slide otomatis dengan AI"
             >
               <Sparkles className="h-3 w-3" />
               <span>Generate AI</span>
@@ -148,123 +362,66 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
             data-testid="bottom-panel-close-btn"
             onClick={onClose}
             className="rounded p-0.5 text-[var(--ide-text-muted)] transition hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text-bright)]"
-            title="Tutup panel (Ctrl+J)"
+            title="Tutup panel slide (Ctrl+J)"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Body Content */}
-      <div className="flex-1 overflow-auto p-3">
-        {isWelcomeActive ? (
-          <div className="flex h-full items-center justify-between gap-4 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-panel)] px-4 py-3 text-[12px] text-[var(--ide-text-muted)]">
-            <div className="flex items-center gap-2.5">
-              <FileText className="h-4 w-4 text-[var(--ide-accent)]" />
-              <span>Buka dokumen atau buat presentasi Slides dari panel kiri untuk meninjau daftar slide, halaman, dan Generate AI.</span>
-            </div>
-          </div>
-        ) : isPresentation ? (
-          <div className="flex items-stretch gap-3 overflow-x-auto pb-1">
-            {slides.map((slideNodes, idx) => {
-              const preview = summarizeSlidePreview(slideNodes);
-              const isCurrent = idx === activeSlideIndex;
-              return (
-                <button
-                  key={`slide-card-${idx}`}
-                  type="button"
-                  data-testid={`bottom-panel-slide-${idx + 1}`}
-                  onClick={() => onSelectSlide?.(idx)}
-                  className={`group flex w-[210px] shrink-0 flex-col overflow-hidden rounded border text-left transition ${
-                    isCurrent
-                      ? 'border-[var(--ide-accent)] ring-1 ring-[var(--ide-accent)]'
-                      : 'border-[var(--ide-border)] hover:border-[var(--ide-accent)]/70'
-                  }`}
+      {/* Faithful Scaled Visual Slide Cards (1..N) */}
+      <div className="flex-1 overflow-x-auto overflow-y-hidden px-3 py-2.5">
+        <div className="flex items-start gap-3">
+          {slides.map((slideNodes, idx) => {
+            const titleText = extractSlideTitle(slideNodes);
+            const isCurrent = idx === activeSlideIndex;
+            return (
+              <button
+                key={`slide-card-${idx}`}
+                type="button"
+                data-testid={`bottom-panel-slide-${idx + 1}`}
+                onClick={() => onSelectSlide?.(idx)}
+                className={`group flex shrink-0 flex-col overflow-hidden rounded border text-left transition ${
+                  isCurrent
+                    ? 'border-[var(--ide-accent)] ring-1 ring-[var(--ide-accent)]'
+                    : 'border-[var(--ide-border)] hover:border-[var(--ide-accent)]/70'
+                }`}
+                style={{ width: thumbW + 2 }}
+              >
+                <div
+                  className="relative overflow-hidden"
+                  style={{
+                    width: thumbW,
+                    height: thumbH,
+                    backgroundColor: pageColor || '#ffffff',
+                  }}
                 >
                   <div
-                    className="relative flex w-full flex-col justify-between p-2.5 text-left"
+                    className="pointer-events-none select-none overflow-hidden"
                     style={{
-                      aspectRatio: aspectRatio === '4:3' ? '4 / 3' : '16 / 9',
-                      backgroundColor: pageColor || '#ffffff',
-                      color: '#0f172a',
+                      width: baseW,
+                      height: baseH,
+                      padding: '44px 64px',
+                      boxSizing: 'border-box',
+                      transform: `scale(${scale})`,
+                      transformOrigin: 'top left',
+                      color: darkSlideBg ? '#F8FAFC' : '#0F172A',
+                      fontFamily: 'Arial, Inter, sans-serif',
                     }}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="rounded bg-slate-900/10 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-slate-800">
-                        Slide {idx + 1} / {slides.length}
-                      </span>
-                      <span className="font-mono text-[9px] text-slate-500">
-                        {aspectRatio}
-                      </span>
-                    </div>
-                    <div className="my-auto space-y-1 pt-1">
-                      <div className="line-clamp-2 text-[11px] font-bold leading-tight text-slate-900">
-                        {preview.title}
-                      </div>
-                      <div className="line-clamp-2 text-[9.5px] leading-snug text-slate-600">
-                        {preview.subtitle}
-                      </div>
-                    </div>
+                    {renderMiniBlocks(slideNodes, darkSlideBg)}
                   </div>
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {/* Halaman 1..N chips */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-[var(--ide-text-muted)]">
-                Halaman:
-              </span>
-              {pageNumbers.map((pageNum) => (
-                <button
-                  key={`nav-page-${pageNum}`}
-                  type="button"
-                  onClick={() => onSelectPage?.(pageNum)}
-                  className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-panel)] px-2.5 py-1 font-mono text-[11px] text-[var(--ide-text)] transition hover:border-[var(--ide-accent)] hover:text-[var(--ide-text-bright)]"
-                >
-                  Hal {pageNum}
-                </button>
-              ))}
-            </div>
-
-            {/* Heading outline or compact summary */}
-            {outline.length > 0 ? (
-              <div className="flex flex-wrap gap-1.5">
-                {outline.slice(0, 12).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onSelectHeading?.(item.pos)}
-                    className="max-w-[220px] truncate rounded border border-[var(--ide-border)] bg-[var(--ide-bg-root)] px-2 py-1 text-[11px] text-[var(--ide-text-muted)] transition hover:border-[var(--ide-accent)] hover:text-[var(--ide-text-bright)]"
-                    title={item.text}
-                  >
-                    <span className="mr-1 font-mono text-[9.5px] text-[var(--ide-accent)]">
-                      H{item.level}
-                    </span>
-                    {item.text}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-4 text-[11.5px] text-[var(--ide-text-muted)]">
-                <span>
-                  Kata: <strong className="font-mono text-[var(--ide-text-bright)]">{stats.words.toLocaleString('id-ID')}</strong>
-                </span>
-                <span>
-                  Paragraf: <strong className="font-mono text-[var(--ide-text-bright)]">{stats.paragraphs.toLocaleString('id-ID')}</strong>
-                </span>
-                <span>
-                  Karakter: <strong className="font-mono text-[var(--ide-text-bright)]">{stats.characters.toLocaleString('id-ID')}</strong>
-                </span>
-                <span>
-                  Estimasi Baca: <strong className="font-mono text-[var(--ide-text-bright)]">{stats.readingTimeMinutes} mnt</strong>
-                </span>
-              </div>
-            )}
-          </div>
-        )}
+                </div>
+                <div className="flex w-full items-center justify-between gap-2 border-t border-[var(--ide-border)] bg-[var(--ide-bg-panel)] px-2 py-1 text-[10.5px]">
+                  <span className="shrink-0 font-mono font-semibold text-[var(--ide-accent)]">
+                    Slide {idx + 1} / {slides.length}
+                  </span>
+                  <span className="truncate text-[var(--ide-text-muted)]">{titleText}</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

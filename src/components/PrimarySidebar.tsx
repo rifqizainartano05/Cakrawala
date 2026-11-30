@@ -7,10 +7,12 @@ import {
   FileText,
   FolderOpen,
   ListPlus,
+  PenTool,
   Presentation,
   RotateCcw,
   Search,
   Sparkles,
+  Stamp,
   Star,
   Trash2,
   Upload,
@@ -46,6 +48,8 @@ interface PrimarySidebarProps {
   onTrashDoc: (id: string) => void;
   onRestoreDoc: (id: string) => void;
   onDeleteForever: (id: string) => void;
+  onOpenKopBuilder?: () => void;
+  onOpenSignatureBuilder?: () => void;
   canEdit: boolean;
 }
 
@@ -100,6 +104,8 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
   onTrashDoc,
   onRestoreDoc,
   onDeleteForever,
+  onOpenKopBuilder,
+  onOpenSignatureBuilder,
   canEdit,
 }) => {
   const [docFilter, setDocFilter] = useState<'all' | 'starred' | 'trash'>('all');
@@ -464,6 +470,27 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
                 <span className="truncate font-medium text-[var(--ide-text)]">{tpl.name}</span>
               </button>
             ))}
+          </div>
+
+          <div className="my-2.5 border-t border-[var(--ide-border)] pt-2.5 space-y-1">
+            <button
+              type="button"
+              data-testid="template-btn-kop-surat"
+              onClick={() => onOpenKopBuilder?.()}
+              className="flex w-full items-center gap-2 rounded-[4px] border border-transparent px-2 py-1.5 text-left text-[11.5px] text-[var(--ide-text-secondary)] transition hover:border-[var(--ide-border)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
+            >
+              <Stamp className="h-3.5 w-3.5 shrink-0 text-[var(--ide-accent)]" />
+              <span className="truncate font-medium text-[var(--ide-text)]">Buat Kop Surat</span>
+            </button>
+            <button
+              type="button"
+              data-testid="template-btn-signature"
+              onClick={() => onOpenSignatureBuilder?.()}
+              className="flex w-full items-center gap-2 rounded-[4px] border border-transparent px-2 py-1.5 text-left text-[11.5px] text-[var(--ide-text-secondary)] transition hover:border-[var(--ide-border)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
+            >
+              <PenTool className="h-3.5 w-3.5 shrink-0 text-[var(--ide-accent)]" />
+              <span className="truncate font-medium text-[var(--ide-text)]">Buat Tanda Tangan</span>
+            </button>
           </div>
         </div>
       )}

@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   FileText,
-  Layers,
   Maximize2,
   Minus,
   Plus,
@@ -72,33 +71,23 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {modeText}
         </span>
 
-        {/* Slide / Halaman & AI Panel Toggle */}
-        <button
-          type="button"
-          data-testid="status-bar-panel-toggle-btn"
-          onClick={onToggleBottomPanel}
-          title={
-            !isWelcomeActive && docKind === 'presentation'
-              ? 'Buka Daftar Slide & Generate AI (Ctrl+J)'
-              : 'Buka Panel Halaman & AI (Ctrl+J)'
-          }
-          className="flex h-full items-center gap-1.5 px-2.5 font-mono text-[10.5px] transition hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
-        >
-          {!isWelcomeActive && docKind === 'presentation' ? (
+        {/* Slide Panel Toggle (Hanya muncul di Slides) */}
+        {!isWelcomeActive && docKind === 'presentation' && (
+          <button
+            type="button"
+            data-testid="status-bar-panel-toggle-btn"
+            onClick={onToggleBottomPanel}
+            title="Buka Daftar Slide & Generate AI (Ctrl+J)"
+            className="flex h-full items-center gap-1.5 px-2.5 font-mono text-[10.5px] transition hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
+          >
             <Presentation className="h-3 w-3 text-[var(--ide-accent)]" />
-          ) : (
-            <Layers className="h-3 w-3 text-[var(--ide-accent)]" />
-          )}
-          <span>
-            {!isWelcomeActive && docKind === 'presentation'
-              ? `Slide (${slideCount ?? 1})`
-              : 'Halaman & AI'}
-          </span>
-        </button>
+            <span>Slide ({slideCount ?? 1})</span>
+          </button>
+        )}
 
         {!isWelcomeActive && (
           <>
-            <span className="h-3 w-px bg-[var(--ide-border)]" />
+            {docKind === 'presentation' && <span className="h-3 w-px bg-[var(--ide-border)]" />}
             <button
               type="button"
               onClick={onTogglePageless}

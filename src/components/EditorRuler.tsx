@@ -139,43 +139,83 @@ export const EditorRuler: React.FC<EditorRulerProps> = ({
           );
         })}
 
-        {/* Left Margin Handle & Vertical Guide Line */}
+        {/* Left Margin Handle (Sleek Blue Pointer Arrow + Guide Line) */}
         <div
           data-ruler-handle="left"
           onMouseDown={(e) => startDrag('left', e)}
           style={{ left: `${leftMarginPx}px` }}
-          title={`Left margin: ${pageSetup.margins.left.toFixed(2)} in`}
-          className={`absolute top-0 bottom-0 z-10 w-2.5 -translate-x-1/2 ${
+          title={`Margin kiri: ${pageSetup.margins.left.toFixed(2)} in`}
+          className={`group absolute top-0 bottom-0 z-10 flex w-4 -translate-x-1/2 flex-col items-center justify-center ${
             canEdit ? 'cursor-ew-resize' : 'cursor-default'
           }`}
         >
-          <div
-            className={`mx-auto mt-0.5 h-3.5 w-1.5 rounded-[1px] transition ${
-              draggingSide === 'left' ? 'scale-110 bg-[var(--ide-accent)]' : 'bg-[var(--ide-accent)]/85'
+          <svg
+            viewBox="0 0 16 20"
+            className={`h-[18px] w-[14px] drop-shadow-sm transition-transform ${
+              draggingSide === 'left'
+                ? 'scale-110'
+                : 'group-hover:scale-105'
             }`}
-          />
+            aria-hidden="true"
+          >
+            <rect x="3" y="1" width="10" height="3" rx="1" fill="#3B82F6" />
+            <path
+              d="M3.5 5.5H12.5V10.5L8 15.5L3.5 10.5V5.5Z"
+              fill={draggingSide === 'left' ? '#60A5FA' : '#2563EB'}
+              stroke="#DBEAFE"
+              strokeWidth="0.9"
+            />
+            <path
+              d="M6.4 9.5L8 11.2L9.6 9.5"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
           {draggingSide === 'left' && (
-            <div className="pointer-events-none absolute top-full left-1/2 h-[75vh] w-px -translate-x-1/2 border-l border-dashed border-[var(--ide-accent)]" />
+            <div className="pointer-events-none absolute top-full left-1/2 h-[75vh] w-px -translate-x-1/2 border-l-2 border-dashed border-[#3B82F6]/85" />
           )}
         </div>
 
-        {/* Right Margin Handle & Vertical Guide Line */}
+        {/* Right Margin Handle (Sleek Blue Pointer Arrow + Guide Line) */}
         <div
           data-ruler-handle="right"
           onMouseDown={(e) => startDrag('right', e)}
           style={{ right: `${rightMarginPx}px` }}
-          title={`Right margin: ${pageSetup.margins.right.toFixed(2)} in`}
-          className={`absolute top-0 bottom-0 z-10 w-2.5 translate-x-1/2 ${
+          title={`Margin kanan: ${pageSetup.margins.right.toFixed(2)} in`}
+          className={`group absolute top-0 bottom-0 z-10 flex w-4 translate-x-1/2 flex-col items-center justify-center ${
             canEdit ? 'cursor-ew-resize' : 'cursor-default'
           }`}
         >
-          <div
-            className={`mx-auto mt-0.5 h-3.5 w-1.5 rounded-[1px] transition ${
-              draggingSide === 'right' ? 'scale-110 bg-[var(--ide-accent)]' : 'bg-[var(--ide-accent)]/85'
+          <svg
+            viewBox="0 0 16 20"
+            className={`h-[18px] w-[14px] drop-shadow-sm transition-transform ${
+              draggingSide === 'right'
+                ? 'scale-110'
+                : 'group-hover:scale-105'
             }`}
-          />
+            aria-hidden="true"
+          >
+            <rect x="3" y="1" width="10" height="3" rx="1" fill="#3B82F6" />
+            <path
+              d="M3.5 5.5H12.5V10.5L8 15.5L3.5 10.5V5.5Z"
+              fill={draggingSide === 'right' ? '#60A5FA' : '#2563EB'}
+              stroke="#DBEAFE"
+              strokeWidth="0.9"
+            />
+            <path
+              d="M6.4 9.5L8 11.2L9.6 9.5"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
           {draggingSide === 'right' && (
-            <div className="pointer-events-none absolute top-full left-1/2 h-[75vh] w-px -translate-x-1/2 border-l border-dashed border-[var(--ide-accent)]" />
+            <div className="pointer-events-none absolute top-full left-1/2 h-[75vh] w-px -translate-x-1/2 border-l-2 border-dashed border-[#3B82F6]/85" />
           )}
         </div>
       </div>

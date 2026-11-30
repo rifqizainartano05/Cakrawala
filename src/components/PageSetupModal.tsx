@@ -7,6 +7,7 @@ import {
   resolvePaperDimensions,
 } from '../constants/editor';
 import type { MarginPreset, Orientation, PageSetup, PaperSize } from '../types/document';
+import { PaperSizePicker } from './PaperSizePicker';
 
 interface PageSetupModalProps {
   isOpen: boolean;
@@ -179,18 +180,11 @@ export const PageSetupModal: React.FC<PageSetupModalProps> = ({
                       {Object.keys(PAPER_DIMENSIONS).length} ukuran
                     </span>
                   </label>
-                  <select
-                    aria-label="Paper size"
+                  <PaperSizePicker
+                    ariaLabel="Paper size"
                     value={draft.paperSize}
-                    onChange={(e) => handlePaperSizeChange(e.target.value as PaperSize)}
-                    className="h-8 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
-                  >
-                    {Object.entries(PAPER_DIMENSIONS).map(([key, info]) => (
-                      <option key={key} value={key}>
-                        {info.label} ({info.sublabel})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={handlePaperSizeChange}
+                  />
                 </div>
 
                 <div>

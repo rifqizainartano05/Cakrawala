@@ -20,6 +20,7 @@ import {
   TableRow,
   TextRun,
   UnderlineType,
+  VerticalAlign,
   WidthType,
 } from 'docx';
 import type { JSONContent } from '@tiptap/core';
@@ -211,7 +212,8 @@ function buildTextRuns(
 
 async function convertBlockNodes(
   nodes: JSONContent[] | undefined,
-  listContext?: { type: 'bullet' | 'ordered'; level: number }
+  listContext?: { type: 'bullet' | 'ordered'; level: number },
+  maxWidthPx = 540
 ): Promise<(Paragraph | Table)[]> {
   if (!nodes) return [];
   const output: (Paragraph | Table)[] = [];
@@ -409,8 +411,8 @@ async function convertBlockNodes(
       case 'horizontalRule': {
         output.push(
           new Paragraph({
-            border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: 'D1D5DB', space: 4 } },
-            spacing: { before: 120, after: 140 },
+            border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: '334155', space: 4 } },
+            spacing: { before: 100, after: 140 },
             children: [],
           })
         );
@@ -427,14 +429,16 @@ async function convertBlockNodes(
         const resolved = await resolveImageBuffer(src);
         if (resolved) {
           const widthPctRaw = String(node.attrs?.widthPct || '75%');
-          const pct = Math.min(100, Math.max(15, parseFloat(widthPctRaw) || 75)) / 100;
-          const targetWidth = Math.round(Math.min(resolved.width, 540 * pct));
-          const targetHeight = Math.round((resolved.height / resolved.width) * targetWidth);
+          const pct = widthPctRaw.endsWith('px')
+            ? Math.min(1, Math.max(0.12, parseFloat(widthPctRaw) / maxWidthPx))
+            : Math.min(100, Math.max(12, parseFloat(widthPctRaw) || 75)) / 100;
+          const targetWidth = Math.max(28, Math.round(Math.min(maxWidthPx, maxWidthPx * pct)));
+          const targetHeight = Math.max(16, Math.round((resolved.height / Math.max(1, resolved.width)) * targetWidth));
 
           output.push(
             new Paragraph({
               alignment: mapAlignment(node.attrs?.align || 'center') || AlignmentType.CENTER,
-              spacing: { before: 120, after: 120 },
+              spacing: { before: 80, after: 80 },
               children: [
                 new ImageRun({
                   data: resolved.data,
@@ -454,30 +458,68 @@ async function convertBlockNodes(
       case 'table': {
         const rows = node.content || [];
         if (rows.length === 0) break;
+        const isBorderless = Boolean(node.attrs?.borderless);
+        const firstCells = rows[0]?.content || [];
+        const colCount = Math.max(...rows.map((r) => (r.content || []).length), 1);
+        const rawWidths = Array.from({ length: colCount }, (_, idx) => {
+          const cw = firstCells[idx]?.attrs?.colwidth;
+          return Array.isArray(cw) && Number(cw[0]) > 0 ? Number(cw[0]) : 0;
+        });
+        const totalRawWidth = rawWidths.reduce((a, b) => a + b, 0);
+        const colPcts =
+          totalRawWidth > 0 && rawWidths.every((w) => w > 0)
+            ? rawWidths.map((w) => Math.max(5, Math.round((w / totalRawWidth) * 100)))
+            : Array.from({ length: colCount }, () => Math.max(5, Math.round(100 / colCount)));
+
+        const cellBorderSpec = isBorderless
+          ? {
+              top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+              bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+              left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+              right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+            }
+          : {
+              top: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' },
+              bottom: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' },
+              left: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' },
+              right: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' },
+            };
+
         const docxRows: TableRow[] = [];
 
         for (const row of rows) {
           const cells = row.content || [];
           const docxCells: TableCell[] = [];
-          const isHeaderRow = cells.every((c) => c.type === 'tableHeader');
+          const isHeaderRow = !isBorderless && cells.every((c) => c.type === 'tableHeader');
 
-          for (const cell of cells) {
-            const bg = normalizeHex(cell.attrs?.backgroundColor) || (cell.type === 'tableHeader' ? 'F3F4F6' : undefined);
-            const cellBlocks = await convertBlockNodes(cell.content);
+          for (let cIdx = 0; cIdx < cells.length; cIdx++) {
+            const cell = cells[cIdx];
+            const colPct = colPcts[cIdx] || Math.round(100 / colCount);
+            const cellMaxW = Math.max(60, Math.round((maxWidthPx * colPct) / 100) - 16);
+            const bg =
+              normalizeHex(cell.attrs?.backgroundColor) ||
+              (cell.type === 'tableHeader' && !isBorderless ? 'F3F4F6' : undefined);
+            const cellBlocks = await convertBlockNodes(cell.content, undefined, cellMaxW);
             const cellParagraphs = cellBlocks.filter((n): n is Paragraph => n instanceof Paragraph);
+            const vAlignRaw = String(cell.attrs?.verticalAlign || '').toLowerCase();
+            const vAlign =
+              vAlignRaw === 'middle' || vAlignRaw === 'center'
+                ? VerticalAlign.CENTER
+                : vAlignRaw === 'bottom'
+                  ? VerticalAlign.BOTTOM
+                  : VerticalAlign.TOP;
 
             docxCells.push(
               new TableCell({
+                width: { size: colPct, type: WidthType.PERCENTAGE },
                 columnSpan: cell.attrs?.colspan && cell.attrs.colspan > 1 ? cell.attrs.colspan : undefined,
                 rowSpan: cell.attrs?.rowspan && cell.attrs.rowspan > 1 ? cell.attrs.rowspan : undefined,
+                verticalAlign: vAlign,
                 shading: bg ? { type: ShadingType.CLEAR, fill: bg, color: 'auto' } : undefined,
-                margins: { top: 100, bottom: 100, left: 120, right: 120 },
-                borders: {
-                  top: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' },
-                  bottom: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' },
-                  left: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' },
-                  right: { style: BorderStyle.SINGLE, size: 4, color: 'D1D5DB' },
-                },
+                margins: isBorderless
+                  ? { top: 40, bottom: 40, left: 60, right: 60 }
+                  : { top: 80, bottom: 80, left: 100, right: 100 },
+                borders: cellBorderSpec,
                 children: cellParagraphs.length > 0 ? cellParagraphs : [new Paragraph('')],
               })
             );
@@ -497,13 +539,13 @@ async function convertBlockNodes(
             rows: docxRows,
           })
         );
-        output.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
+        output.push(new Paragraph({ spacing: { after: isBorderless ? 60 : 120 }, children: [] }));
         break;
       }
 
       default:
         if (Array.isArray(node.content)) {
-          output.push(...(await convertBlockNodes(node.content)));
+          output.push(...(await convertBlockNodes(node.content, listContext, maxWidthPx)));
         }
     }
   }
@@ -513,16 +555,25 @@ async function convertBlockNodes(
 
 export async function exportAsDocx(doc: DocumentRecord): Promise<void> {
   const paper = resolveOrientedDimensions(doc.pageSetup);
-  const isLandscape = paper.effectiveOrientation === 'landscape';
-  const widthIn = paper.widthIn;
-  const heightIn = paper.heightIn;
-  const { margins } = doc.pageSetup;
-
   const docxAst =
     doc.docKind === 'spreadsheet' && doc.spreadsheet
       ? spreadsheetToJsonTable(doc.spreadsheet)
       : doc.content;
-  const children = await convertBlockNodes(docxAst.content);
+
+  const sheetColsCount =
+    doc.docKind === 'spreadsheet'
+      ? Math.max(1, ((docxAst.content?.[0]?.content?.[0]?.content || []) as JSONContent[]).length)
+      : 0;
+  const forceSheetLandscape = doc.docKind === 'spreadsheet' && sheetColsCount > 5;
+  const isLandscape = forceSheetLandscape || paper.effectiveOrientation === 'landscape';
+  const widthIn = isLandscape ? Math.max(paper.widthIn, paper.heightIn) : paper.widthIn;
+  const heightIn = isLandscape ? Math.min(paper.widthIn, paper.heightIn) : paper.heightIn;
+  const margins =
+    doc.docKind === 'spreadsheet'
+      ? { top: 0.6, right: 0.5, bottom: 0.6, left: 0.5 }
+      : doc.pageSetup.margins;
+  const maxWidthPx = Math.max(240, Math.round((widthIn - margins.left - margins.right) * 72));
+  const children = await convertBlockNodes(docxAst.content, undefined, maxWidthPx);
 
   const alignToDocx = (al?: 'left' | 'center' | 'right') =>
     al === 'left'
@@ -571,7 +622,7 @@ export async function exportAsDocx(doc: DocumentRecord): Promise<void> {
 
   const docxDoc = new Document({
     title: doc.title,
-    creator: 'Cakrawala Docs',
+    creator: 'Cakrawala',
     numbering: {
       config: [
         {

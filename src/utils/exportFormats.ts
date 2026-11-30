@@ -150,13 +150,21 @@ function serializeNodeMarkdown(node: JSONContent, listDepth = 0): string {
 }
 
 export function exportAsMarkdown(doc: DocumentRecord): void {
-  const md = serializeNodeMarkdown(doc.content);
+  const sourceDoc =
+    doc.docKind === 'spreadsheet' && doc.spreadsheet
+      ? spreadsheetToJsonTable(doc.spreadsheet)
+      : doc.content;
+  const md = serializeNodeMarkdown(sourceDoc);
   const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
   triggerDownload(blob, `${sanitizeFilename(doc.title)}.md`);
 }
 
 export function exportAsPlainText(doc: DocumentRecord): void {
-  const text = extractPlainTextFromJson(doc.content).trim() + '\n';
+  const sourceDoc =
+    doc.docKind === 'spreadsheet' && doc.spreadsheet
+      ? spreadsheetToJsonTable(doc.spreadsheet)
+      : doc.content;
+  const text = extractPlainTextFromJson(sourceDoc).trim() + '\n';
   const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
   triggerDownload(blob, `${sanitizeFilename(doc.title)}.txt`);
 }
@@ -175,10 +183,35 @@ function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function spreadsheetTableToHtml(dataDoc: JSONContent): string {
+  const table = (dataDoc.content || []).find((n) => n.type === 'table');
+  if (!table) return '';
+  const rowsHtml = (table.content || [])
+    .map((tr) => {
+      const cellsHtml = (tr.content || [])
+        .map((cell) => {
+          const tag = cell.type === 'tableHeader' ? 'th' : 'td';
+          const bg = cell.attrs?.backgroundColor ? `background-color:${escapeHtml(String(cell.attrs.backgroundColor))};` : '';
+          const p = cell.content?.[0];
+          const align = p?.attrs?.textAlign ? `text-align:${escapeHtml(String(p.attrs.textAlign))};` : '';
+          const txt = escapeHtml(extractPlainTextFromJson(cell).trim());
+          return `<${tag} style="${bg}${align}">${txt || '&nbsp;'}</${tag}>`;
+        })
+        .join('');
+      return `<tr>${cellsHtml}</tr>`;
+    })
+    .join('');
+  return `<table>${rowsHtml}</table>`;
+}
+
 export function exportAsHtml(doc: DocumentRecord, bodyHtml: string): void {
   const paper = resolveOrientedDimensions(doc.pageSetup);
   const maxW = paper.widthIn;
   const { margins } = doc.pageSetup;
+  const resolvedBodyHtml =
+    doc.docKind === 'spreadsheet' && doc.spreadsheet
+      ? spreadsheetTableToHtml(spreadsheetToJsonTable(doc.spreadsheet))
+      : bodyHtml;
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -219,10 +252,11 @@ export function exportAsHtml(doc: DocumentRecord, bodyHtml: string): void {
     blockquote { border-left: 3px solid #D1D5DB; margin: 12px 0; padding: 4px 14px; color: #4B5563; }
     pre { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 12px 14px; font-family: monospace; font-size: 9.5pt; overflow-x: auto; }
     code { background: #F1F5F9; padding: 1px 4px; border-radius: 3px; font-family: monospace; font-size: 0.9em; }
-    table { border-collapse: collapse; width: 100%; margin: 14px 0; }
+    table { border-collapse: collapse; width: 100%; margin: 12px 0; }
     th, td { border: 1px solid #D1D5DB; padding: 7px 9px; vertical-align: top; text-align: left; }
     th { background: #F8FAFC; font-weight: 600; }
-    hr { border: none; border-top: 1px solid #E5E7EB; margin: 18px 0; }
+    table[data-borderless="true"] th, table[data-borderless="true"] td { border: none; background: transparent; padding: 4px 8px; }
+    hr { border: none; border-top: 2px solid #334155; margin: 14px 0; }
     [data-page-break="true"] { page-break-after: always; border-top: 1px dashed #CBD5E1; margin: 24px 0; }
     [data-callout] { border-left: 4px solid #2563EB; background: #EFF6FF; padding: 12px 16px; border-radius: 6px; margin: 12px 0; }
     img { max-width: 100%; height: auto; }
@@ -244,7 +278,7 @@ export function exportAsHtml(doc: DocumentRecord, bodyHtml: string): void {
       if (!h.left && !h.center && !h.right) return '';
       return `<div class="doc-header"><span>${escapeHtml(h.left)}</span><span style="text-align:center">${escapeHtml(h.center)}</span><span style="text-align:right">${escapeHtml(h.right)}</span></div>`;
     })()}
-    ${bodyHtml}
+    ${resolvedBodyHtml}
     ${(() => {
       const fNum = resolvePageNumberLabel(doc.headerFooter, 'footer', 1) || undefined;
       const f = resolveBandSlots(doc.headerFooter, 'footer', fNum, 1);
@@ -310,6 +344,6 @@ export function exportAsCsv(doc: DocumentRecord): void {
   };
   walk(sourceDoc);
   const csv = rows.length > 0 ? rows.join('\n') : `"${sanitizeFilename(doc.title)}"\n`;
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
   triggerDownload(blob, `${sanitizeFilename(doc.title)}.csv`);
 }

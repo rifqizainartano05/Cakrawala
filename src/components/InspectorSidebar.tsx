@@ -25,10 +25,10 @@ import type {
   MarginPreset,
   Orientation,
   PageSetup,
-  PaperSize,
   UserProfile,
 } from '../types/document';
 import { formatRelativeTime } from '../utils/storage';
+import { PaperSizePicker } from './PaperSizePicker';
 
 export type RightInspectorTab = 'inspector' | 'comments' | 'activity';
 
@@ -367,12 +367,11 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                   {Object.keys(PAPER_DIMENSIONS).length} ukuran
                 </span>
               </div>
-              <InspectorSelect
+              <PaperSizePicker
                 disabled={!canEdit}
-                aria-label="Inspector paper size"
+                ariaLabel="Inspector paper size"
                 value={pageSetup.paperSize}
-                onChange={(e) => {
-                  const nextSize = e.target.value as PaperSize;
+                onChange={(nextSize) => {
                   if (nextSize === 'custom') {
                     const resolved = resolvePaperDimensions(pageSetup);
                     onUpdatePageSetup({
@@ -388,14 +387,7 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                     onUpdatePageSetup({ ...pageSetup, paperSize: nextSize });
                   }
                 }}
-                className="h-7 text-[11.5px] text-[var(--ide-text)]"
-              >
-                {Object.entries(PAPER_DIMENSIONS).map(([key, info]) => (
-                  <option key={key} value={key}>
-                    {info.label} ({info.sublabel})
-                  </option>
-                ))}
-              </InspectorSelect>
+              />
             </div>
 
             {pageSetup.paperSize === 'custom' && (

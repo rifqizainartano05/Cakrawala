@@ -35,6 +35,7 @@ import {
   WordCountDialog,
 } from './components/DocumentDialogs';
 import { TemplateAiModal } from './components/TemplateAiModal';
+import { KopSuratSignatureModal, type TemplateBuilderMode } from './components/KopSuratSignatureModal';
 import { ProfileDialog, SettingsDialog } from './components/WorkbenchDialogs';
 
 import {
@@ -288,6 +289,17 @@ export function App() {
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [pendingAiTemplate, setPendingAiTemplate] = useState<DocumentTemplate | null>(null);
   const [pendingAiReplaceCurrent, setPendingAiReplaceCurrent] = useState(false);
+  const [builderModalMode, setBuilderModalMode] = useState<TemplateBuilderMode>(null);
+
+  useEffect(() => {
+    document.title = 'Cakrawala';
+  }, []);
+
+  useEffect(() => {
+    if ((isWelcomeActive || activeDoc.docKind !== 'presentation') && bottomPanelOpen) {
+      setBottomPanelOpen(false);
+    }
+  }, [isWelcomeActive, activeDoc.docKind, bottomPanelOpen]);
   const [tableDialogOpen, setTableDialogOpen] = useState(false);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
@@ -1567,11 +1579,19 @@ export function App() {
       } else if (e.shiftKey && key === 'p') {
         e.preventDefault();
         e.stopPropagation();
-        openCommandPaletteWith('>');
+        if (commandPaletteOpen && commandPalettePrefix === '>') {
+          setCommandPaletteOpen(false);
+        } else {
+          openCommandPaletteWith('>');
+        }
       } else if (key === 'p' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         e.stopPropagation();
-        openCommandPaletteWith('');
+        if (commandPaletteOpen && commandPalettePrefix === '') {
+          setCommandPaletteOpen(false);
+        } else {
+          openCommandPaletteWith('');
+        }
       } else if (e.shiftKey && key === 'o') {
         e.preventDefault();
         e.stopPropagation();
@@ -1590,7 +1610,7 @@ export function App() {
         e.stopPropagation();
         setLeftSidebarView('search');
         setLeftSidebarOpen(true);
-      } else if (key === 'j') {
+      } else if (key === 'j' && !isWelcomeActive && activeDoc.docKind === 'presentation') {
         e.preventDefault();
         e.stopPropagation();
         setBottomPanelOpen((v) => !v);
@@ -1658,6 +1678,8 @@ export function App() {
     handleCloseTab,
     createFromTemplate,
     openCommandPaletteWith,
+    commandPaletteOpen,
+    commandPalettePrefix,
   ]);
 
   // CapsLock casing sync + outside-click close for page-number format menu
@@ -2353,57 +2375,60 @@ export function App() {
   // Searchable Feature Registry for Command Palette
   const commandItems: CommandItem[] = useMemo(() => {
     const isEdit = mode === 'editing' && !isWelcomeActive;
+    const isPpt = activeDoc.docKind === 'presentation';
+    const isSheet = activeDoc.docKind === 'spreadsheet';
+    const isDocOrSpec = !isPpt && !isSheet;
     return [
       { id: 'welcome', label: 'Open Welcome Start Page', category: 'View', keywords: 'home start welcome', run: headerActions.onOpenWelcomeTab },
-      { id: 'metrics', label: bottomPanelOpen ? 'Sembunyikan Panel Slide & AI' : 'Tampilkan Panel Slide & AI', category: 'View', keywords: 'slide halaman panel ai outline words paragraphs', shortcut: 'Ctrl+J', run: headerActions.onToggleBottomPanel },
+      { id: 'metrics', label: bottomPanelOpen ? 'Sembunyikan Panel Daftar Slide' : 'Tampilkan Panel Daftar Slide', category: 'View', keywords: 'slide daftar ai panel', shortcut: 'Ctrl+J', disabled: isWelcomeActive || !isPpt, run: headerActions.onToggleBottomPanel },
       { id: 'inspector', label: 'Toggle Page & Layout Inspector', category: 'View', keywords: 'inspector page setup margins sidebar', run: () => handleToggleRightPanel('inspector') },
-      { id: 'find', label: 'Find text in document', category: 'Edit', keywords: 'search find text', shortcut: 'Ctrl+F', disabled: isWelcomeActive, run: () => headerActions.onOpenFindReplace(false) },
-      { id: 'replace', label: 'Find and replace text', category: 'Edit', keywords: 'replace text', shortcut: 'Ctrl+H', disabled: !isEdit, run: () => headerActions.onOpenFindReplace(true) },
+      { id: 'find', label: 'Find / Replace Text', category: 'Edit', keywords: 'search find replace text', shortcut: isEdit ? 'Ctrl+F / Ctrl+H' : 'Ctrl+F', disabled: isWelcomeActive, run: () => headerActions.onOpenFindReplace(isEdit) },
       { id: 'collaborate', label: 'Invite Collaborators & Manage Team Access', category: 'Collaboration', keywords: 'collaborate invite share team member permissions', disabled: Boolean(sharedAccessLock) || isWelcomeActive, run: () => setShareOpen(true) },
-      { id: 'dl-docx', label: 'Download Microsoft Word (.docx)', category: 'Download', keywords: 'word export docx', disabled: !canDownload || isWelcomeActive, run: headerActions.onDownloadDocx },
-      { id: 'dl-pptx', label: 'Download PowerPoint Slides (.pptx)', category: 'Download', keywords: 'powerpoint pptx slides export', disabled: !canDownload || isWelcomeActive, run: headerActions.onDownloadPptx },
-      { id: 'dl-csv', label: 'Download Spreadsheet CSV (.csv)', category: 'Download', keywords: 'csv excel spreadsheet export', disabled: !canDownload || isWelcomeActive, run: headerActions.onDownloadCsv },
-      { id: 'dl-pdf', label: 'Download PDF Document (.pdf)', category: 'Download', keywords: 'pdf export print', disabled: !canDownload || isWelcomeActive, run: headerActions.onDownloadPdf },
-      { id: 'dl-md', label: 'Download Markdown (.md)', category: 'Download', keywords: 'markdown md export', disabled: !canDownload || isWelcomeActive, run: headerActions.onDownloadMarkdown },
-      { id: 'dl-html', label: 'Download Web Page (.html)', category: 'Download', keywords: 'html webpage export', disabled: !canDownload || isWelcomeActive, run: headerActions.onDownloadHtml },
-      { id: 'dl-txt', label: 'Download Plain Text (.txt)', category: 'Download', keywords: 'txt text export', disabled: !canDownload || isWelcomeActive, run: headerActions.onDownloadText },
+      { id: 'dl-docx', label: 'Download Microsoft Word (.docx)', category: 'Download', keywords: 'word export docx', disabled: !canDownload || isWelcomeActive || !isDocOrSpec, run: headerActions.onDownloadDocx },
+      { id: 'dl-pptx', label: 'Download PowerPoint Slides (.pptx)', category: 'Download', keywords: 'powerpoint pptx slides export', disabled: !canDownload || isWelcomeActive || !isPpt, run: headerActions.onDownloadPptx },
+      { id: 'dl-csv', label: 'Download Spreadsheet CSV (.csv)', category: 'Download', keywords: 'csv excel spreadsheet export', disabled: !canDownload || isWelcomeActive || !isSheet, run: headerActions.onDownloadCsv },
+      { id: 'dl-pdf', label: 'Download PDF (.pdf)', category: 'Download', keywords: 'pdf export print', disabled: !canDownload || isWelcomeActive, run: headerActions.onDownloadPdf },
+      { id: 'dl-md', label: 'Download Markdown (.md)', category: 'Download', keywords: 'markdown md export', disabled: !canDownload || isWelcomeActive || !isDocOrSpec, run: headerActions.onDownloadMarkdown },
+      { id: 'dl-html', label: 'Download Web Page (.html)', category: 'Download', keywords: 'html webpage export', disabled: !canDownload || isWelcomeActive || isPpt, run: headerActions.onDownloadHtml },
+      { id: 'dl-txt', label: 'Download Plain Text (.txt)', category: 'Download', keywords: 'txt text export', disabled: !canDownload || isWelcomeActive || !isDocOrSpec, run: headerActions.onDownloadText },
       { id: 'import', label: 'Open / Import Document (.docx, .md, .html, .txt)', category: 'File', keywords: 'upload open import word docx', run: headerActions.onImportFile },
       { id: 'new-doc', label: 'New Blank Document', category: 'File', keywords: 'create new document', shortcut: 'Ctrl+Alt+N', run: headerActions.onNewBlank },
-      { id: 'templates', label: 'Browse Templates Gallery', category: 'File', keywords: 'template proposal resume meeting', run: headerActions.onOpenTemplates },
+      { id: 'kop-builder', label: 'Templates: Buat Kop Surat (Upload Logo)', category: 'Templates', keywords: 'kop surat letterhead logo upload', run: () => setBuilderModalMode('kop') },
+      { id: 'sig-builder', label: 'Templates: Buat Tanda Tangan (Upload / Coret-coret)', category: 'Templates', keywords: 'tanda tangan signature draw upload', run: () => setBuilderModalMode('signature') },
       { id: 'make-copy', label: 'Make a Copy', category: 'File', keywords: 'duplicate copy', disabled: !canDownload || isWelcomeActive, run: headerActions.onMakeCopy },
       { id: 'print', label: 'Print Document', category: 'File', keywords: 'print pdf', disabled: !canDownload || isWelcomeActive, run: headerActions.onPrint },
-      { id: 'page-setup', label: 'Page Setup (Size, Orientation, Margins)', category: 'Layout', keywords: 'a4 letter legal margin landscape portrait pageless', disabled: !isEdit, run: headerActions.onOpenPageSetup },
-      { id: 'header-footer', label: 'Edit Headers & Footers / Page Numbers', category: 'Layout', keywords: 'header footer page numbers', disabled: !isEdit, run: headerActions.onOpenHeaderFooter },
-      { id: 'pageless', label: activeDoc.pageSetup.pageless ? 'Switch to Kanvas (Print Layout)' : 'Switch to Pageless Canvas', category: 'View', keywords: 'pageless kanvas print layout', disabled: !isEdit, run: headerActions.onTogglePageless },
-      { id: 'ruler', label: showRuler ? 'Hide Horizontal Ruler' : 'Show Horizontal Ruler', category: 'View', keywords: 'ruler margins', run: headerActions.onToggleRuler },
+      { id: 'page-setup', label: 'Page Setup (Size, Orientation, Margins)', category: 'Layout', keywords: 'a4 letter legal margin landscape portrait pageless', disabled: !isEdit || isSheet, run: headerActions.onOpenPageSetup },
+      { id: 'header-footer', label: 'Edit Headers & Footers / Page Numbers', category: 'Layout', keywords: 'header footer page numbers', disabled: !isEdit || isSheet || isPpt, run: headerActions.onOpenHeaderFooter },
+      { id: 'pageless', label: activeDoc.pageSetup.pageless ? 'Switch to Paged Print Layout' : 'Switch to Pageless Canvas', category: 'View', keywords: 'pageless print layout', disabled: !isEdit || isSheet || isPpt, run: headerActions.onTogglePageless },
+      { id: 'ruler', label: showRuler ? 'Hide Horizontal Ruler' : 'Show Horizontal Ruler', category: 'View', keywords: 'ruler margins', disabled: isSheet || isPpt, run: headerActions.onToggleRuler },
       { id: 'outline', label: leftSidebarOpen ? 'Hide Primary Sidebar' : 'Show Primary Sidebar', category: 'View', keywords: 'outline sidebar explorer toc documents', shortcut: 'Ctrl+Shift+B', run: headerActions.onToggleOutline },
       { id: 'focus', label: focusMode ? 'Exit Zen / Focus Mode' : 'Enter Zen / Focus Mode', category: 'View', keywords: 'fullscreen focus distraction free zen', run: headerActions.onToggleFocusMode },
       { id: 'ide-theme', label: ideTheme === 'dark' ? 'Switch to Light Workbench Theme' : 'Switch to Dark Workbench Theme', category: 'View', keywords: 'theme dark light workbench', run: () => setIdeTheme((t) => (t === 'dark' ? 'light' : 'dark')) },
-      { id: 'dark-paper', label: darkPaper ? 'Switch to Daylight Paper' : 'Switch to Night Paper Canvas', category: 'View', keywords: 'paper night dark reading', run: headerActions.onToggleDarkPaper },
+      { id: 'dark-paper', label: darkPaper ? 'Switch to Daylight Paper' : 'Switch to Night Paper Canvas', category: 'View', keywords: 'paper night dark reading', disabled: isPpt, run: headerActions.onToggleDarkPaper },
       { id: 'comments', label: 'Open Review Comments Pane', category: 'Collaboration', keywords: 'comment review thread', run: () => setRightPanel('comments') },
-      { id: 'add-comment', label: 'Add Comment on Selection', category: 'Collaboration', keywords: 'comment note', shortcut: 'Ctrl+Alt+M', disabled: mode === 'viewing' || isWelcomeActive, run: handleStartComment },
+      { id: 'add-comment', label: 'Add Comment on Selection', category: 'Collaboration', keywords: 'comment note', shortcut: 'Ctrl+Alt+M', disabled: mode === 'viewing' || isWelcomeActive || isSheet, run: handleStartComment },
       { id: 'activity', label: 'Open Edit Activity Panel (Who & When)', category: 'Collaboration', keywords: 'edit log activity author history who edited', run: () => setRightPanel('activity') },
       { id: 'save-snap', label: 'Save Version Snapshot', category: 'File', keywords: 'checkpoint save', shortcut: 'Ctrl+S', disabled: !isEdit, run: headerActions.onSaveSnapshot },
-      { id: 'word-count', label: 'Word Count & Document Statistics', category: 'Tools', keywords: 'words characters reading time stats', shortcut: 'Ctrl+Shift+C', run: headerActions.onOpenWordCount },
+      { id: 'word-count', label: 'Word Count & Document Statistics', category: 'Tools', keywords: 'words characters reading time stats', shortcut: 'Ctrl+Shift+C', disabled: isWelcomeActive || isSheet, run: headerActions.onOpenWordCount },
       { id: 'star', label: activeDoc.starred ? 'Remove Star' : 'Star Document', category: 'File', keywords: 'favorite bookmark star', disabled: Boolean(sharedAccessLock) || isWelcomeActive, run: () => updateActiveDoc((d) => ({ ...d, starred: !d.starred })) },
-      { id: 'insert-table', label: 'Insert Table…', category: 'Insert', keywords: 'table grid rows columns', disabled: !isEdit, run: headerActions.onOpenTableDialog },
-      { id: 'insert-image', label: 'Insert Image', category: 'Insert', keywords: 'image photo picture upload', disabled: !isEdit, run: headerActions.onOpenImageDialog },
-      { id: 'insert-link', label: 'Insert / Edit Link', category: 'Insert', keywords: 'hyperlink url', shortcut: 'Ctrl+K', disabled: !isEdit, run: headerActions.onOpenLinkDialog },
-      { id: 'insert-callout', label: 'Insert Callout Box (Info)', category: 'Insert', keywords: 'callout box highlight note', disabled: !isEdit, run: () => headerActions.onInsertCallout('info') },
-      { id: 'insert-pagebreak', label: 'Batas halaman', category: 'Insert', keywords: 'page break batas halaman new page', shortcut: 'Ctrl+Enter', disabled: !isEdit, run: () => editor?.chain().focus().setPageBreak('page').run() },
-      { id: 'insert-hr', label: 'Insert Horizontal Divider Line', category: 'Insert', keywords: 'divider line hr', disabled: !isEdit, run: () => editor?.chain().focus().setHorizontalRule().run() },
-      { id: 'insert-toc', label: 'Insert Table of Contents', category: 'Insert', keywords: 'toc headings outline', disabled: !isEdit, run: headerActions.onInsertToc },
-      { id: 'insert-date', label: 'Insert Today’s Date', category: 'Insert', keywords: 'date today', disabled: !isEdit, run: headerActions.onInsertDateChip },
-      { id: 'insert-symbols', label: 'Insert Special Characters & Symbols', category: 'Insert', keywords: 'symbol arrow math currency omega', disabled: !isEdit, run: headerActions.onOpenSpecialChars },
-      { id: 'fmt-bold', label: 'Toggle Bold', category: 'Format', keywords: 'bold strong', shortcut: 'Ctrl+B', disabled: !isEdit, run: () => editor?.chain().focus().toggleBold().run() },
-      { id: 'fmt-italic', label: 'Toggle Italic', category: 'Format', keywords: 'italic emphasis', shortcut: 'Ctrl+I', disabled: !isEdit, run: () => editor?.chain().focus().toggleItalic().run() },
-      { id: 'fmt-underline', label: 'Toggle Underline', category: 'Format', keywords: 'underline', shortcut: 'Ctrl+U', disabled: !isEdit, run: () => editor?.chain().focus().toggleUnderline().run() },
-      { id: 'fmt-h1', label: 'Apply Heading 1', category: 'Format', keywords: 'heading 1 title', disabled: !isEdit, run: () => editor?.chain().focus().setHeading({ level: 1 }).run() },
-      { id: 'fmt-h2', label: 'Apply Heading 2', category: 'Format', keywords: 'heading 2 subtitle', disabled: !isEdit, run: () => editor?.chain().focus().setHeading({ level: 2 }).run() },
-      { id: 'fmt-bullet', label: 'Toggle Bulleted List', category: 'Format', keywords: 'bullet list', disabled: !isEdit, run: () => editor?.chain().focus().toggleBulletList().run() },
-      { id: 'fmt-ordered', label: 'Toggle Numbered List', category: 'Format', keywords: 'numbered ordered list', disabled: !isEdit, run: () => editor?.chain().focus().toggleOrderedList().run() },
-      { id: 'fmt-task', label: 'Toggle Checklist', category: 'Format', keywords: 'checkbox todo task list', disabled: !isEdit, run: () => editor?.chain().focus().toggleTaskList().run() },
-      { id: 'fmt-clear', label: 'Clear Formatting', category: 'Format', keywords: 'remove reset clear formatting', shortcut: 'Ctrl+\\', disabled: !isEdit, run: () => editor?.chain().focus().unsetAllMarks().clearNodes().run() },
+      { id: 'insert-table', label: 'Insert Table…', category: 'Insert', keywords: 'table grid rows columns', disabled: !isEdit || isSheet, run: headerActions.onOpenTableDialog },
+      { id: 'insert-image', label: 'Insert Image', category: 'Insert', keywords: 'image photo picture upload', disabled: !isEdit || isSheet, run: headerActions.onOpenImageDialog },
+      { id: 'insert-link', label: 'Insert / Edit Link', category: 'Insert', keywords: 'hyperlink url', shortcut: 'Ctrl+K', disabled: !isEdit || isSheet, run: headerActions.onOpenLinkDialog },
+      { id: 'insert-callout', label: 'Insert Callout Box (Info)', category: 'Insert', keywords: 'callout box highlight note', disabled: !isEdit || isSheet, run: () => headerActions.onInsertCallout('info') },
+      { id: 'insert-pagebreak', label: isPpt ? 'Slide Baru' : 'Batas halaman', category: 'Insert', keywords: 'page break batas halaman new page slide', shortcut: 'Ctrl+Enter', disabled: !isEdit || isSheet, run: () => editor?.chain().focus().setPageBreak('page').run() },
+      { id: 'insert-hr', label: 'Insert Horizontal Divider Line', category: 'Insert', keywords: 'divider line hr', disabled: !isEdit || isSheet, run: () => editor?.chain().focus().setHorizontalRule().run() },
+      { id: 'insert-toc', label: 'Insert Table of Contents', category: 'Insert', keywords: 'toc headings outline', disabled: !isEdit || isSheet || isPpt, run: headerActions.onInsertToc },
+      { id: 'insert-date', label: 'Insert Today’s Date', category: 'Insert', keywords: 'date today', disabled: !isEdit || isSheet, run: headerActions.onInsertDateChip },
+      { id: 'insert-symbols', label: 'Insert Special Characters & Symbols', category: 'Insert', keywords: 'symbol arrow math currency omega', disabled: !isEdit || isSheet, run: headerActions.onOpenSpecialChars },
+      { id: 'fmt-bold', label: 'Toggle Bold', category: 'Format', keywords: 'bold strong', shortcut: 'Ctrl+B', disabled: !isEdit || isSheet, run: () => editor?.chain().focus().toggleBold().run() },
+      { id: 'fmt-italic', label: 'Toggle Italic', category: 'Format', keywords: 'italic emphasis', shortcut: 'Ctrl+I', disabled: !isEdit || isSheet, run: () => editor?.chain().focus().toggleItalic().run() },
+      { id: 'fmt-underline', label: 'Toggle Underline', category: 'Format', keywords: 'underline', shortcut: 'Ctrl+U', disabled: !isEdit || isSheet, run: () => editor?.chain().focus().toggleUnderline().run() },
+      { id: 'fmt-h1', label: 'Apply Heading 1', category: 'Format', keywords: 'heading 1 title', disabled: !isEdit || isSheet, run: () => editor?.chain().focus().setHeading({ level: 1 }).run() },
+      { id: 'fmt-h2', label: 'Apply Heading 2', category: 'Format', keywords: 'heading 2 subtitle', disabled: !isEdit || isSheet, run: () => editor?.chain().focus().setHeading({ level: 2 }).run() },
+      { id: 'fmt-bullet', label: 'Toggle Bulleted List', category: 'Format', keywords: 'bullet list', disabled: !isEdit || isSheet, run: () => editor?.chain().focus().toggleBulletList().run() },
+      { id: 'fmt-ordered', label: 'Toggle Numbered List', category: 'Format', keywords: 'numbered ordered list', disabled: !isEdit || isSheet, run: () => editor?.chain().focus().toggleOrderedList().run() },
+      { id: 'fmt-task', label: 'Toggle Checklist', category: 'Format', keywords: 'checkbox todo task list', disabled: !isEdit || isSheet, run: () => editor?.chain().focus().toggleTaskList().run() },
+      { id: 'fmt-clear', label: 'Clear Formatting', category: 'Format', keywords: 'remove reset clear formatting', shortcut: 'Ctrl+\\', disabled: !isEdit || isSheet, run: () => editor?.chain().focus().unsetAllMarks().clearNodes().run() },
       { id: 'settings', label: 'Preferences: Open Workbench Settings', category: 'Preferences', keywords: 'settings config preferences theme ruler spellcheck', shortcut: 'Ctrl+,', run: () => setSettingsOpen(true) },
       { id: 'profile', label: 'Account: Edit User Profile', category: 'Preferences', keywords: 'profile account author identity name email', run: () => setProfileOpen(true) },
       { id: 'shortcuts', label: 'Keyboard Shortcuts Guide', category: 'Help', keywords: 'keys hotkeys help', shortcut: 'Ctrl+/', run: headerActions.onOpenShortcuts },
@@ -2414,6 +2439,7 @@ export function App() {
     bottomPanelOpen,
     sharedAccessLock,
     canDownload,
+    activeDoc.docKind,
     activeDoc.pageSetup.pageless,
     activeDoc.starred,
     showRuler,
@@ -2495,7 +2521,7 @@ export function App() {
             }}
             className="mt-5 rounded bg-[var(--ide-accent)] px-5 py-2 text-xs font-semibold text-white hover:bg-[var(--ide-accent-hover)]"
           >
-            Open Cakrawala Docs
+            Open Cakrawala
           </button>
         </div>
       </div>
@@ -2923,11 +2949,10 @@ export function App() {
             onClick={(e) => {
               e.stopPropagation();
               setBandOptionsOpen(false);
-              const targetSource: 'number' | 'strip' = isActiveBand ? 'strip' : 'number';
               setBandNumMenu((prev) =>
-                prev?.pos === pos && prev?.pageNum === pageNum && prev?.source === targetSource
+                prev?.pos === pos && prev?.pageNum === pageNum && prev?.source === 'number'
                   ? null
-                  : { source: targetSource, pos, pageNum }
+                  : { source: 'number', pos, pageNum }
               );
             }}
             className="paper-band-input inline-flex cursor-pointer items-center rounded px-1 font-mono transition hover:bg-blue-50/90 hover:text-[#1a73e8]"
@@ -3102,53 +3127,6 @@ export function App() {
             />
             <span>Halaman pertama berbeda</span>
           </label>
-          <div data-band-num-wrap="true" className="relative inline-flex items-center">
-            <button
-              type="button"
-              data-testid="band-strip-num-btn"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                setCapsLockOn(Boolean(e.getModifierState?.('CapsLock')));
-              }}
-              onClick={() => {
-                setBandOptionsOpen(false);
-                if (!hf.showPageNumbers || hf.pageNumberPosition !== pos) {
-                  updateActiveDoc((d) => ({
-                    ...d,
-                    headerFooter: {
-                      ...d.headerFooter,
-                      showPageNumbers: true,
-                      pageNumberPosition: pos,
-                    },
-                  }));
-                  setBandNumMenu({ source: 'strip', pos, pageNum });
-                } else {
-                  setBandNumMenu((prev) =>
-                    prev?.pos === pos && prev?.pageNum === pageNum && prev?.source === 'strip'
-                      ? null
-                      : { source: 'strip', pos, pageNum }
-                  );
-                }
-              }}
-              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10.5px] font-medium transition ${
-                hf.showPageNumbers && hf.pageNumberPosition === pos
-                  ? 'border-[#1a73e8]/40 bg-blue-50 font-mono text-[#1a73e8] hover:bg-blue-100/70'
-                  : 'border-slate-300/80 bg-white/80 text-slate-700 hover:bg-blue-50 hover:text-[#1a73e8]'
-              }`}
-            >
-              <span>
-                {hf.showPageNumbers && hf.pageNumberPosition === pos
-                  ? `Nomor: ${
-                      PAGE_NUMBER_FORMAT_OPTIONS.find(
-                        (o) => o.v === (hf.pageNumberFormat || 'arabic')
-                      )?.shortLabel || '1,2,3'
-                    }`
-                  : '+ Nomor halaman'}
-              </span>
-              <ChevronDown className="h-3 w-3" />
-            </button>
-            {renderPageNumberMenu('strip')}
-          </div>
           <div className="relative">
             <button
               type="button"
@@ -3343,6 +3321,8 @@ export function App() {
               onJumpToHeading={handleJumpToPos}
               onInsertToc={headerActions.onInsertToc}
               onPickTemplate={handlePickTemplate}
+              onOpenKopBuilder={() => setBuilderModalMode('kop')}
+              onOpenSignatureBuilder={() => setBuilderModalMode('signature')}
               onSelectDoc={handleSelectDoc}
               onOpenSearchMatch={handleOpenSearchMatch}
               onNewBlank={() => createFromTemplate(BLANK_DOCUMENT_TEMPLATE)}
@@ -3818,8 +3798,8 @@ export function App() {
             </div>
           </div>
 
-          {/* Bottom Panel Sash + Drawer */}
-          {!focusMode && bottomPanelOpen && (
+          {/* Bottom Panel Sash + Drawer (Khusus untuk Slides / Presentasi) */}
+          {!focusMode && bottomPanelOpen && !isWelcomeActive && isPresentation && (
             <>
               <div
                 data-dragging={draggingSash === 'bottom'}
@@ -3833,7 +3813,7 @@ export function App() {
                 stats={stats}
                 isWelcomeActive={isWelcomeActive}
                 docKind={activeDoc.docKind}
-                content={activeDoc.content}
+                content={editor && isPresentation ? editor.getJSON() : activeDoc.content}
                 aspectRatio={activeDoc.presentationMeta?.aspectRatio || '16:9'}
                 pageColor={activeDoc.pageSetup.pageColor}
                 activeSlideIndex={activeSlideIndex}
@@ -4140,6 +4120,35 @@ export function App() {
           }
           setPendingAiReplaceCurrent(false);
           createFromTemplate(tpl, generated);
+        }}
+      />
+
+      <KopSuratSignatureModal
+        mode={builderModalMode}
+        hasActiveDoc={!isWelcomeActive && mode === 'editing' && !isSpreadsheet}
+        onClose={() => setBuilderModalMode(null)}
+        onInsertToActive={(nodes, prependToTop) => {
+          if (!editor || mode !== 'editing' || isWelcomeActive) return;
+          if (prependToTop) {
+            editor.chain().focus('start').insertContentAt(0, nodes).run();
+          } else {
+            editor.chain().focus('end').insertContent(nodes).run();
+          }
+          const updatedJson = editor.getJSON();
+          updateActiveDoc((d) => ({ ...d, content: updatedJson }));
+          notify(prependToTop ? 'Kop surat berhasil disisipkan' : 'Tanda tangan berhasil disisipkan');
+        }}
+        onCreateNewWithNodes={(title, nodes) => {
+          createFromTemplate(
+            {
+              ...BLANK_DOCUMENT_TEMPLATE,
+              title,
+              name: title,
+              content: { type: 'doc', content: nodes },
+            },
+            { title, content: { type: 'doc', content: nodes } }
+          );
+          notify(`Dokumen "${title}" berhasil dibuat`);
         }}
       />
 

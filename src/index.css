@@ -490,6 +490,10 @@
   overflow-x: auto;
 }
 
+.cakrawala-editor .ProseMirror .tableWrapper:has(table[data-borderless="true"]) {
+  overflow-x: visible;
+}
+
 .cakrawala-editor .ProseMirror table {
   border-collapse: collapse;
   table-layout: fixed;
@@ -506,6 +510,11 @@
   vertical-align: top;
   box-sizing: border-box;
   position: relative;
+}
+
+.cakrawala-editor .ProseMirror table[data-borderless="true"] {
+  width: 100% !important;
+  min-width: 0 !important;
 }
 
 .cakrawala-editor .ProseMirror table[data-borderless="true"] td,

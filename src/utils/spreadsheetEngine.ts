@@ -222,7 +222,7 @@ export function spreadsheetToJsonTable(data: SpreadsheetData): JSONContent {
   let maxCol = 0;
   let hasAny = false;
   for (const [k, cell] of Object.entries(data.cells)) {
-    if (!cell.raw.trim()) continue;
+    if (!cell.raw.trim() && !cell.style?.bg) continue;
     const [rStr, cStr] = k.split(':');
     const r = Number(rStr);
     const c = Number(cStr);
@@ -238,14 +238,53 @@ export function spreadsheetToJsonTable(data: SpreadsheetData): JSONContent {
 
   for (let r = 0; r < rowsOut; r++) {
     const cellsOut: JSONContent[] = [];
+    const isHeaderRow = r === 0;
     for (let c = 0; c < colsOut; c++) {
+      const cell = data.cells[cellKey(r, c)];
+      const style = cell?.style;
       const text = evaluateCellDisplay(data, r, c);
+      const colW = data.colWidths?.[c] || DEFAULT_COL_WIDTH;
+
+      const marks: { type: string; attrs?: Record<string, any> }[] = [];
+      if (style?.bold || isHeaderRow) marks.push({ type: 'bold' });
+      if (style?.italic) marks.push({ type: 'italic' });
+      if (style?.underline) marks.push({ type: 'underline' });
+      if (style?.color || style?.fontSize || style?.fontFamily) {
+        marks.push({
+          type: 'textStyle',
+          attrs: {
+            ...(style.color ? { color: style.color } : {}),
+            ...(style.fontSize ? { fontSize: `${style.fontSize}pt` } : {}),
+            ...(style.fontFamily ? { fontFamily: style.fontFamily } : {}),
+          },
+        });
+      }
+
+      const defaultAlign =
+        style?.align || (text && !Number.isNaN(Number(text.replace(/[^0-9.-]/g, ''))) && /^[Rp\s\d.,%+-]+$/.test(text) ? 'right' : 'left');
+
       cellsOut.push({
-        type: 'tableCell',
+        type: isHeaderRow ? 'tableHeader' : 'tableCell',
+        attrs: {
+          colwidth: [colW],
+          verticalAlign: 'middle',
+          ...(style?.bg ? { backgroundColor: style.bg } : isHeaderRow ? { backgroundColor: '#F1F5F9' } : {}),
+        },
         content: [
           {
             type: 'paragraph',
-            ...(text ? { content: [{ type: 'text', text }] } : {}),
+            attrs: { textAlign: defaultAlign, spaceAfter: '0pt' },
+            ...(text
+              ? {
+                  content: [
+                    {
+                      type: 'text',
+                      ...(marks.length > 0 ? { marks } : {}),
+                      text,
+                    },
+                  ],
+                }
+              : {}),
           },
         ],
       });

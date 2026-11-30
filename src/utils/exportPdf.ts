@@ -295,11 +295,11 @@ async function convertPdfNodes(
               y1: 0,
               x2: contentWidthPt,
               y2: 0,
-              lineWidth: 0.75,
-              lineColor: '#D1D5DB',
+              lineWidth: 1.5,
+              lineColor: '#334155',
             },
           ],
-          margin: [0, 8, 0, 10],
+          margin: [0, 6, 0, 10],
         });
         break;
       }
@@ -313,12 +313,15 @@ async function convertPdfNodes(
         const src = String(node.attrs?.src || '');
         const dataUrl = await resolveImageDataUrl(src);
         if (dataUrl) {
-          const pct = Math.min(100, Math.max(15, parseFloat(String(node.attrs?.widthPct || '75%')) || 75)) / 100;
+          const rawW = String(node.attrs?.widthPct || '75%').trim();
+          const pct = rawW.endsWith('px')
+            ? Math.min(1, Math.max(0.12, parseFloat(rawW) / Math.max(120, contentWidthPt)))
+            : Math.min(100, Math.max(12, parseFloat(rawW) || 75)) / 100;
           items.push({
             image: dataUrl,
-            width: Math.round(contentWidthPt * pct),
+            width: Math.max(24, Math.min(contentWidthPt, Math.round(contentWidthPt * pct))),
             alignment: mapPdfAlign(node.attrs?.align || 'center') || 'center',
-            margin: [0, 6, 0, 8],
+            margin: [0, 4, 0, 6],
           });
         }
         break;
@@ -327,9 +330,20 @@ async function convertPdfNodes(
       case 'table': {
         const rows = node.content || [];
         if (rows.length === 0) break;
+        const isBorderless = Boolean(node.attrs?.borderless);
         const firstRowCells = rows[0]?.content || [];
-        const hasHeader = firstRowCells.every((c) => c.type === 'tableHeader');
+        const hasHeader = !isBorderless && firstRowCells.every((c) => c.type === 'tableHeader');
         const colCount = Math.max(...rows.map((r) => (r.content || []).length), 1);
+
+        const rawColWidths = Array.from({ length: colCount }, (_, idx) => {
+          const cw = firstRowCells[idx]?.attrs?.colwidth;
+          return Array.isArray(cw) && Number(cw[0]) > 0 ? Number(cw[0]) : 0;
+        });
+        const totalRawW = rawColWidths.reduce((a, b) => a + b, 0);
+        const tableWidthsPt =
+          totalRawW > 0 && rawColWidths.every((w) => w > 0)
+            ? rawColWidths.map((w) => Math.max(24, Math.round((w / totalRawW) * contentWidthPt)))
+            : Array.from({ length: colCount }, () => Math.max(24, Math.floor(contentWidthPt / colCount)));
 
         const body = await Promise.all(
           rows.map(async (row) => {
@@ -338,13 +352,14 @@ async function convertPdfNodes(
               Array.from({ length: colCount }, async (_, idx) => {
                 const cell = cells[idx];
                 if (!cell) return { text: '' };
-                const cellStack = await convertPdfNodes(cell.content, (contentWidthPt / colCount) - 12);
+                const cellWidthPt = Math.max(30, (tableWidthsPt[idx] || contentWidthPt / colCount) - 14);
+                const cellStack = await convertPdfNodes(cell.content, cellWidthPt);
                 const bg =
                   cell.attrs?.backgroundColor ||
-                  (cell.type === 'tableHeader' ? '#F8FAFC' : undefined);
+                  (cell.type === 'tableHeader' && !isBorderless ? '#F8FAFC' : undefined);
                 return {
                   stack: cellStack.length > 0 ? cellStack : [{ text: '' }],
-                  fillColor: bg,
+                  ...(bg ? { fillColor: bg } : {}),
                 };
               })
             );
@@ -355,20 +370,31 @@ async function convertPdfNodes(
         items.push({
           table: {
             headerRows: hasHeader ? 1 : 0,
-            widths: Array.from({ length: colCount }, () => '*'),
+            widths: totalRawW > 0 && rawColWidths.every((w) => w > 0)
+              ? rawColWidths.map((w) => `${Math.max(5, Math.round((w / totalRawW) * 1000) / 10)}%`)
+              : Array.from({ length: colCount }, () => '*'),
             body,
           },
-          layout: {
-            hLineWidth: () => 0.5,
-            vLineWidth: () => 0.5,
-            hLineColor: () => '#D1D5DB',
-            vLineColor: () => '#D1D5DB',
-            paddingLeft: () => 7,
-            paddingRight: () => 7,
-            paddingTop: () => 5,
-            paddingBottom: () => 2,
-          },
-          margin: [0, 4, 0, 10],
+          layout: isBorderless
+            ? {
+                hLineWidth: () => 0,
+                vLineWidth: () => 0,
+                paddingLeft: () => 4,
+                paddingRight: () => 4,
+                paddingTop: () => 3,
+                paddingBottom: () => 3,
+              }
+            : {
+                hLineWidth: () => 0.5,
+                vLineWidth: () => 0.5,
+                hLineColor: () => '#D1D5DB',
+                vLineColor: () => '#D1D5DB',
+                paddingLeft: () => 6,
+                paddingRight: () => 6,
+                paddingTop: () => 5,
+                paddingBottom: () => 5,
+              },
+          margin: [0, 3, 0, isBorderless ? 6 : 10],
         });
         break;
       }
@@ -387,20 +413,47 @@ export async function exportAsPdf(doc: DocumentRecord): Promise<void> {
   const pm = getPdfMake();
 
   const paper = resolveOrientedDimensions(doc.pageSetup);
-  const pageWidthIn = paper.widthIn;
-  const { margins } = doc.pageSetup;
+  const pdfAst =
+    doc.docKind === 'spreadsheet' && doc.spreadsheet
+      ? spreadsheetToJsonTable(doc.spreadsheet)
+      : doc.content;
+
+  const sheetColsCount =
+    doc.docKind === 'spreadsheet'
+      ? Math.max(1, ((pdfAst.content?.[0]?.content?.[0]?.content || []) as JSONContent[]).length)
+      : 0;
+  const forceSheetLandscape = doc.docKind === 'spreadsheet' && sheetColsCount > 5;
+  const isPresentation = doc.docKind === 'presentation';
+  const effectiveOrientation: 'portrait' | 'landscape' =
+    forceSheetLandscape || isPresentation || paper.effectiveOrientation === 'landscape'
+      ? 'landscape'
+      : 'portrait';
+
+  const actualWidthIn =
+    effectiveOrientation === 'landscape'
+      ? Math.max(paper.widthIn, paper.heightIn)
+      : Math.min(paper.widthIn, paper.heightIn);
+  const actualHeightIn =
+    effectiveOrientation === 'landscape'
+      ? Math.min(paper.widthIn, paper.heightIn)
+      : Math.max(paper.widthIn, paper.heightIn);
+
+  const margins =
+    doc.docKind === 'spreadsheet'
+      ? { top: 0.55, right: 0.45, bottom: 0.55, left: 0.45 }
+      : doc.pageSetup.margins;
   const pageMargins: [number, number, number, number] = [
     Math.round(margins.left * 72),
     Math.round(margins.top * 72),
     Math.round(margins.right * 72),
     Math.round(margins.bottom * 72),
   ];
-  const contentWidthPt = Math.max(120, Math.round((pageWidthIn - margins.left - margins.right) * 72));
-  const pdfAst =
-    doc.docKind === 'spreadsheet' && doc.spreadsheet
-      ? spreadsheetToJsonTable(doc.spreadsheet)
-      : doc.content;
-  const content = await convertPdfNodes(pdfAst.content, contentWidthPt);
+  const contentWidthPt = Math.max(140, Math.round((actualWidthIn - margins.left - margins.right) * 72));
+  const rawContent = await convertPdfNodes(pdfAst.content, contentWidthPt);
+  const content = [...rawContent];
+  while (content.length > 0 && content[content.length - 1]?.pageBreak === 'after' && !content[content.length - 1]?.text) {
+    content.pop();
+  }
 
   const pageSizeMap: Record<string, string | { width: number; height: number }> = {
     a4: 'A4',
@@ -416,24 +469,25 @@ export async function exportAsPdf(doc: DocumentRecord): Promise<void> {
   };
 
   const resolvedPageSize = pageSizeMap[doc.pageSetup.paperSize] || {
-    width: Math.round(paper.widthIn * 72),
-    height: Math.round(paper.heightIn * 72),
+    width: Math.round(Math.min(actualWidthIn, actualHeightIn) * 72),
+    height: Math.round(Math.max(actualWidthIn, actualHeightIn) * 72),
   };
 
   const docDefinition: any = {
     info: {
       title: doc.title,
-      creator: 'Cakrawala Docs',
+      creator: 'Cakrawala',
     },
     pageSize: resolvedPageSize,
-    pageOrientation: paper.effectiveOrientation,
+    pageOrientation: effectiveOrientation,
     pageMargins,
     defaultStyle: {
       font: 'Roboto',
-      fontSize: 11,
+      fontSize: doc.docKind === 'spreadsheet' ? 9.5 : 11,
       color: '#111827',
     },
     header: (currentPage: number) => {
+      if (doc.docKind === 'spreadsheet') return null;
       const num = resolvePageNumberLabel(doc.headerFooter, 'header', currentPage) || undefined;
       const slots = resolveBandSlots(doc.headerFooter, 'header', num, currentPage);
       if (!slots.left && !slots.center && !slots.right) return null;
@@ -443,10 +497,11 @@ export async function exportAsPdf(doc: DocumentRecord): Promise<void> {
           { text: slots.center, alignment: 'center' as const, fontSize: 8.5, color: '#6B7280' },
           { text: slots.right, alignment: 'right' as const, fontSize: 8.5, color: '#6B7280' },
         ],
-        margin: [pageMargins[0], Math.max(12, pageMargins[1] - 24), pageMargins[2], 0],
+        margin: [pageMargins[0], Math.max(10, Math.round(pageMargins[1] * 0.45)), pageMargins[2], 0],
       };
     },
     footer: (currentPage: number) => {
+      if (doc.docKind === 'spreadsheet') return null;
       const num = resolvePageNumberLabel(doc.headerFooter, 'footer', currentPage) || undefined;
       const slots = resolveBandSlots(doc.headerFooter, 'footer', num, currentPage);
       if (!slots.left && !slots.center && !slots.right) return null;
@@ -456,7 +511,7 @@ export async function exportAsPdf(doc: DocumentRecord): Promise<void> {
           { text: slots.center, alignment: 'center' as const, fontSize: 8.5, color: '#6B7280' },
           { text: slots.right, alignment: 'right' as const, fontSize: 8.5, color: '#6B7280' },
         ],
-        margin: [pageMargins[0], 10, pageMargins[2], 0],
+        margin: [pageMargins[0], Math.max(8, Math.round(pageMargins[3] * 0.3)), pageMargins[2], 0],
       };
     },
     content: content.length > 0 ? content : [{ text: '' }],
