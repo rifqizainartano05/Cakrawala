@@ -195,6 +195,19 @@ export interface EditActivityEntry {
   summary: string;
 }
 
+export interface DocumentTask {
+  id: string;
+  time: string;
+  day: number;
+  month: number;
+  year: number;
+  note: string;
+  author: string;
+  authorColor?: string;
+  createdAt: string;
+  completed: boolean;
+}
+
 export interface UserProfile {
   name: string;
   email: string;
@@ -215,6 +228,7 @@ export interface DocumentRecord {
   updatedAt: string;
   lastEditedBy?: string;
   editHistory?: EditActivityEntry[];
+  tasks?: DocumentTask[];
   pageSetup: PageSetup;
   headerFooter: HeaderFooterConfig;
   comments: DocumentComment[];

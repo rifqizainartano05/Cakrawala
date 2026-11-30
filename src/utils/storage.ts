@@ -199,6 +199,7 @@ export function createDocumentFromTemplate(template: DocumentTemplate): Document
     createdAt: now,
     updatedAt: now,
     lastEditedBy: profile.name,
+    tasks: [],
     editHistory: [
       {
         id: generateId('edit'),
@@ -359,6 +360,7 @@ export function duplicateDocumentRecord(doc: DocumentRecord): DocumentRecord {
     createdAt: now,
     updatedAt: now,
     lastEditedBy: profile.name,
+    tasks: [],
     editHistory: [
       {
         id: generateId('edit'),

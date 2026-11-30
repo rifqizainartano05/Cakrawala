@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
 import {
+  Check,
   CheckCircle2,
-  Clock,
+  ClipboardList,
+  Link2,
+  Lock,
   MessageSquare,
+  Plus,
   Send,
   SlidersHorizontal,
   Trash2,
@@ -53,7 +57,35 @@ interface InspectorSidebarProps {
   onReplyComment: (commentId: string, text: string) => void;
   onToggleResolveComment: (commentId: string) => void;
   onDeleteComment: (commentId: string) => void;
+  hasTaskLinkAccess: boolean;
+  isOwnerSession: boolean;
+  onAddTask: (task: {
+    time: string;
+    day: number;
+    month: number;
+    year: number;
+    note: string;
+  }) => void;
+  onToggleTaskComplete: (taskId: string) => void;
+  onDeleteTask: (taskId: string) => void;
+  onActivateTaskLink: () => void;
+  onCopyTaskLink: () => void;
 }
+
+const INDONESIAN_MONTHS = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
 
 export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
   panel,
@@ -62,7 +94,6 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
   onClose,
   mode,
   doc,
-  userProfile,
   stats,
   onUpdatePageSetup,
   onUpdateHeaderFooter,
@@ -76,16 +107,59 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
   onReplyComment,
   onToggleResolveComment,
   onDeleteComment,
+  hasTaskLinkAccess,
+  isOwnerSession,
+  onAddTask,
+  onToggleTaskComplete,
+  onDeleteTask,
+  onActivateTaskLink,
+  onCopyTaskLink,
 }) => {
   const [filter, setFilter] = useState<'open' | 'resolved' | 'all'>('open');
   const [newCommentText, setNewCommentText] = useState('');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+
+  const nowInit = new Date();
+  const [taskTime, setTaskTime] = useState<string>(
+    `${String(nowInit.getHours()).padStart(2, '0')}:${String(nowInit.getMinutes()).padStart(2, '0')}`
+  );
+  const [taskDay, setTaskDay] = useState<number>(nowInit.getDate());
+  const [taskMonth, setTaskMonth] = useState<number>(nowInit.getMonth() + 1);
+  const [taskYear, setTaskYear] = useState<number>(nowInit.getFullYear());
+  const [taskNote, setTaskNote] = useState<string>('');
+  const [taskError, setTaskError] = useState<string>('');
+  const [copiedTaskLink, setCopiedTaskLink] = useState(false);
 
   if (!panel) return null;
 
   const canComment = mode !== 'viewing';
   const canEdit = mode === 'editing';
   const openCommentsCount = comments.filter((c) => !c.resolved).length;
+  const tasksList = doc.tasks || [];
+  const openTasksCount = tasksList.filter((t) => !t.completed).length;
+
+  const handleSubmitTask = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!hasTaskLinkAccess) return;
+    const cleanNote = taskNote.trim();
+    if (!cleanNote) {
+      setTaskError('Keterangan tugas wajib diisi.');
+      return;
+    }
+    const safeDay = Math.max(1, Math.min(31, Number(taskDay) || 1));
+    const safeMonth = Math.max(1, Math.min(12, Number(taskMonth) || 1));
+    const safeYear = Math.max(2000, Math.min(2100, Number(taskYear) || new Date().getFullYear()));
+    const safeTime = /^\d{2}:\d{2}$/.test(taskTime) ? taskTime : '09:00';
+    setTaskError('');
+    onAddTask({
+      time: safeTime,
+      day: safeDay,
+      month: safeMonth,
+      year: safeYear,
+      note: cleanNote,
+    });
+    setTaskNote('');
+  };
 
   const visibleComments = comments.filter((c) => {
     if (filter === 'open') return !c.resolved;
@@ -128,9 +202,9 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
               },
               {
                 id: 'activity',
-                label: 'Edit Log',
-                badge: 0,
-                icon: <Clock className="h-3 w-3" />,
+                label: 'Tugas',
+                badge: openTasksCount,
+                icon: <ClipboardList className="h-3 w-3" />,
               },
             ] as const
           ).map((t) => (
@@ -890,118 +964,246 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
         </div>
       )}
 
-      {/* Tab 3: Edit Activity Log (Who & When) */}
+      {/* Tab 3: Berikan Tugas (Link-Holders Only) */}
       {panel === 'activity' && (
         <div className="flex flex-1 flex-col overflow-hidden">
           <div className="flex items-center justify-between border-b border-[var(--ide-border)] px-3 py-2.5">
             <div>
               <div className="text-xs font-semibold text-[var(--ide-text)]">
-                Aktivitas Edit (Edit Log)
+                Penugasan (Khusus Pemegang Link)
               </div>
               <div className="text-[10.5px] text-[var(--ide-text-muted)]">
-                Siapa yang mengedit dan waktu perubahan
+                Jam, tanggal, bulan, tahun &amp; keterangan
               </div>
             </div>
             <span className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--ide-accent)]">
-              {(doc.editHistory && doc.editHistory.length > 0
-                ? doc.editHistory
-                : doc.versions
-              ).length || 1}{' '}
-              log
+              {openTasksCount} aktif
             </span>
           </div>
 
-          <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
-            {(() => {
-              const entries =
-                doc.editHistory && doc.editHistory.length > 0
-                  ? doc.editHistory
-                  : doc.versions && doc.versions.length > 0
-                  ? doc.versions.map((v) => ({
-                      id: v.id,
-                      author: v.author || doc.lastEditedBy || userProfile.name,
-                      authorColor:
-                        (v.author || doc.lastEditedBy) === userProfile.name
-                          ? userProfile.avatarColor
-                          : '#0D9488',
-                      editedAt: v.createdAt,
-                      summary: v.summary || v.name || 'Saved change',
-                    }))
-                  : [
-                      {
-                        id: 'latest',
-                        author: doc.lastEditedBy || userProfile.name,
-                        authorColor: userProfile.avatarColor,
-                        editedAt: doc.updatedAt,
-                        summary: 'Last modified',
-                      },
-                    ];
-
-              return entries.map((entry, idx) => {
-                const d = new Date(entry.editedAt);
-                const timeStr = Number.isNaN(d.getTime())
-                  ? '—'
-                  : d.toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      second: '2-digit',
-                      hour12: false,
-                    });
-                const now = new Date();
-                const isToday =
-                  !Number.isNaN(d.getTime()) &&
-                  d.getFullYear() === now.getFullYear() &&
-                  d.getMonth() === now.getMonth() &&
-                  d.getDate() === now.getDate();
-                const dateLabel = Number.isNaN(d.getTime())
-                  ? ''
-                  : isToday
-                  ? 'Hari ini'
-                  : d.toLocaleDateString([], { day: 'numeric', month: 'short' });
-                const isMe = entry.author === userProfile.name;
-                const badgeColor =
-                  entry.authorColor || (isMe ? userProfile.avatarColor : '#0D9488');
-
-                return (
-                  <div
-                    key={entry.id}
-                    className="rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/50 p-2.5 transition hover:border-[var(--ide-border-strong)]"
+          <div className="flex-1 space-y-3 overflow-y-auto p-2.5">
+            {!hasTaskLinkAccess ? (
+              <div
+                data-testid="task-link-locked"
+                className="space-y-2.5 rounded-[6px] border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] p-3"
+              >
+                <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ide-text)]">
+                  <Lock className="h-3.5 w-3.5 text-amber-400" />
+                  <span>Khusus Yang Punya Linknya</span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-[var(--ide-text-secondary)]">
+                  Dokumen ini masih berstatus <strong>Private</strong>. Hanya pengguna yang memiliki
+                  link dokumen (akses <strong>Public</strong>) yang dapat memberikan dan mengelola tugas.
+                </p>
+                {isOwnerSession && (
+                  <button
+                    type="button"
+                    data-testid="activate-task-link-btn"
+                    onClick={() => {
+                      onActivateTaskLink();
+                      setCopiedTaskLink(true);
+                      setTimeout(() => setCopiedTaskLink(false), 2500);
+                    }}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded bg-[var(--ide-accent)] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[var(--ide-accent-hover)]"
                   >
-                    <div className="flex items-start gap-2.5">
-                      <span
-                        style={{ backgroundColor: badgeColor }}
-                        className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10.5px] font-bold text-white"
-                      >
-                        {entry.author.charAt(0).toUpperCase()}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="truncate text-[11.5px] font-semibold text-[var(--ide-text)]">
-                            {entry.author}
-                            {isMe && (
-                              <span className="ml-1.5 rounded bg-[var(--ide-bg-active)] px-1 py-0 text-[9px] font-medium text-[var(--ide-accent)]">
-                                Anda
-                              </span>
-                            )}
-                          </span>
-                          {idx === 0 && (
-                            <span className="shrink-0 rounded bg-emerald-500/15 px-1 py-0 font-mono text-[9px] font-semibold text-emerald-400">
-                              Terbaru
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-1 font-mono text-[10.5px] font-medium text-[var(--ide-accent)]">
-                          {dateLabel ? `${dateLabel} · ${timeStr}` : timeStr}
-                        </div>
-                        <div className="mt-0.5 text-[10.5px] text-[var(--ide-text-secondary)]">
-                          {entry.summary}
-                        </div>
-                      </div>
+                    <Link2 className="h-3.5 w-3.5" />
+                    <span>Aktifkan &amp; Salin Link Tugas</span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <div
+                  data-testid="task-link-active"
+                  className="flex items-center justify-between gap-2 rounded-[6px] border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[10.5px]"
+                >
+                  <span className="font-medium text-emerald-400">
+                    Akses Link Aktif
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="copy-task-link-btn"
+                    onClick={() => {
+                      onCopyTaskLink();
+                      setCopiedTaskLink(true);
+                      setTimeout(() => setCopiedTaskLink(false), 2500);
+                    }}
+                    className="inline-flex items-center gap-1 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--ide-text)] hover:border-[var(--ide-accent)]"
+                  >
+                    {copiedTaskLink ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-400" />
+                        <span>Tersalin</span>
+                      </>
+                    ) : (
+                      <>
+                        <Link2 className="h-3 w-3 text-[var(--ide-accent)]" />
+                        <span>Salin Link</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <form
+                  onSubmit={handleSubmitTask}
+                  data-testid="task-create-form"
+                  className="space-y-2 rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/60 p-2.5"
+                >
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
+                        Jam
+                      </label>
+                      <input
+                        type="time"
+                        data-testid="task-input-jam"
+                        value={taskTime}
+                        onChange={(e) => setTaskTime(e.target.value)}
+                        className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 font-mono text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
+                        Tanggal
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={31}
+                        data-testid="task-input-tanggal"
+                        value={taskDay}
+                        onChange={(e) => setTaskDay(Number(e.target.value))}
+                        className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 font-mono text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                      />
                     </div>
                   </div>
-                );
-              });
-            })()}
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
+                        Bulan
+                      </label>
+                      <select
+                        data-testid="task-input-bulan"
+                        value={taskMonth}
+                        onChange={(e) => setTaskMonth(Number(e.target.value))}
+                        className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-1.5 text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                      >
+                        {INDONESIAN_MONTHS.map((name, idx) => (
+                          <option key={name} value={idx + 1}>
+                            {name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
+                        Tahun
+                      </label>
+                      <input
+                        type="number"
+                        min={2020}
+                        max={2100}
+                        data-testid="task-input-tahun"
+                        value={taskYear}
+                        onChange={(e) => setTaskYear(Number(e.target.value))}
+                        className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 font-mono text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
+                      Keterangan
+                    </label>
+                    <textarea
+                      rows={2}
+                      data-testid="task-input-keterangan"
+                      value={taskNote}
+                      onChange={(e) => {
+                        setTaskNote(e.target.value);
+                        if (taskError) setTaskError('');
+                      }}
+                      placeholder="Tulis keterangan tugas…"
+                      className="w-full resize-none rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-2 text-[11.5px] text-[var(--ide-text)] outline-none placeholder:text-[var(--ide-text-muted)] focus:border-[var(--ide-accent)]"
+                    />
+                  </div>
+
+                  {taskError && (
+                    <p className="text-[10.5px] text-red-400">{taskError}</p>
+                  )}
+
+                  <button
+                    type="submit"
+                    data-testid="task-submit-btn"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded bg-[var(--ide-accent)] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[var(--ide-accent-hover)]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Berikan Tugas</span>
+                  </button>
+                </form>
+              </>
+            )}
+
+            <div className="space-y-1.5">
+              <div className="text-[10.5px] font-semibold tracking-wider text-[var(--ide-text-muted)] uppercase">
+                Daftar Tugas ({tasksList.length})
+              </div>
+              {tasksList.length === 0 ? (
+                <p className="py-4 text-center text-[11px] text-[var(--ide-text-muted)]">
+                  Belum ada tugas yang diberikan.
+                </p>
+              ) : (
+                tasksList.map((task) => {
+                  const monthLabel = INDONESIAN_MONTHS[task.month - 1] || String(task.month);
+                  return (
+                    <div
+                      key={task.id}
+                      data-testid="task-item-card"
+                      className="rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/50 p-2.5"
+                    >
+                      <div className="flex items-start gap-2">
+                        <input
+                          type="checkbox"
+                          disabled={!hasTaskLinkAccess}
+                          checked={task.completed}
+                          onChange={() => onToggleTaskComplete(task.id)}
+                          aria-label="Tandai tugas selesai"
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[var(--ide-accent)] disabled:opacity-50"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={`text-[11.5px] font-medium leading-snug ${
+                              task.completed
+                                ? 'text-[var(--ide-text-muted)] line-through'
+                                : 'text-[var(--ide-text)]'
+                            }`}
+                          >
+                            {task.note}
+                          </div>
+                          <div className="mt-1 font-mono text-[10.5px] font-semibold text-[var(--ide-accent)]">
+                            {task.time} · {task.day} {monthLabel} {task.year}
+                          </div>
+                          <div className="mt-0.5 text-[10px] text-[var(--ide-text-muted)]">
+                            Oleh {task.author}
+                          </div>
+                        </div>
+                        {hasTaskLinkAccess && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteTask(task.id)}
+                            title="Hapus tugas"
+                            className="rounded p-1 text-[var(--ide-text-muted)] hover:bg-red-500/15 hover:text-red-400"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         </div>
       )}

@@ -49,6 +49,7 @@ import type {
   DocumentComment,
   DocumentKind,
   DocumentRecord,
+  DocumentTask,
   DocumentTemplate,
   DocumentVersion,
   EditorMode,
@@ -96,7 +97,33 @@ import {
   spreadsheetToJsonTable,
 } from './utils/spreadsheetEngine';
 import { type DocumentSnippet } from './utils/documentDiagnostics';
-import { parseShareFromHash } from './utils/shareCodec';
+import {
+  copyTextSafely,
+  createShareUrl,
+  parseShareFromHash,
+  type SharedPayload,
+} from './utils/shareCodec';
+
+function buildSharedDocumentRecord(p: SharedPayload['doc']): DocumentRecord {
+  return {
+    id: p.id,
+    title: p.title,
+    docKind: p.docKind,
+    content: p.content,
+    spreadsheet: p.spreadsheet,
+    presentationMeta: p.presentationMeta,
+    starred: false,
+    trashed: false,
+    createdAt: p.updatedAt,
+    updatedAt: p.updatedAt,
+    pageSetup: p.pageSetup || structuredClone(DEFAULT_PAGE_SETUP),
+    headerFooter: p.headerFooter || structuredClone(DEFAULT_HEADER_FOOTER),
+    comments: p.comments || [],
+    tasks: p.tasks || [],
+    versions: [],
+    share: p.share,
+  };
+}
 
 const TAB_ID = generateId('tab');
 const IDE_THEME_KEY = 'cakrawala_ide_theme_v1';
@@ -178,26 +205,17 @@ export function App() {
     if (initialHashShare?.kind === 'portable') {
       return initialHashShare.payload.doc.share?.generalAccess === 'restricted';
     }
+    if (initialHashShare?.kind === 'local') {
+      const loaded = loadDocuments();
+      const target = loaded.find((d) => d.id === initialHashShare.docId && !d.trashed);
+      return !target || target.share?.generalAccess === 'restricted';
+    }
     return false;
   });
 
   const [sharedDoc, setSharedDoc] = useState<DocumentRecord | null>(() => {
     if (initialHashShare?.kind === 'portable') {
-      const p = initialHashShare.payload.doc;
-      return {
-        id: p.id,
-        title: p.title,
-        content: p.content,
-        starred: false,
-        trashed: false,
-        createdAt: p.updatedAt,
-        updatedAt: p.updatedAt,
-        pageSetup: p.pageSetup || structuredClone(DEFAULT_PAGE_SETUP),
-        headerFooter: p.headerFooter || structuredClone(DEFAULT_HEADER_FOOTER),
-        comments: p.comments || [],
-        versions: [],
-        share: p.share,
-      };
+      return buildSharedDocumentRecord(initialHashShare.payload.doc);
     }
     return null;
   });
@@ -319,6 +337,8 @@ export function App() {
   const broadcastRef = useRef<BroadcastChannel | null>(null);
   const activeDocIdRef = useRef(activeDoc.id);
   activeDocIdRef.current = activeDoc.id;
+  const documentsRef = useRef(documents);
+  documentsRef.current = documents;
 
   type TimelineUndoEntry =
     | { kind: 'editor' }
@@ -627,20 +647,7 @@ export function App() {
           return;
         }
         setRestrictedAccess(false);
-        const rec: DocumentRecord = {
-          id: p.id,
-          title: p.title,
-          content: p.content,
-          starred: false,
-          trashed: false,
-          createdAt: p.updatedAt,
-          updatedAt: p.updatedAt,
-          pageSetup: p.pageSetup || structuredClone(DEFAULT_PAGE_SETUP),
-          headerFooter: p.headerFooter || structuredClone(DEFAULT_HEADER_FOOTER),
-          comments: p.comments || [],
-          versions: [],
-          share: p.share,
-        };
+        const rec = buildSharedDocumentRecord(p);
         const m = parsed.payload.mode;
         setSharedDoc(rec);
         setSharedAccessLock(m === 'viewing' || m === 'commenting' ? m : null);
@@ -649,6 +656,11 @@ export function App() {
         setActiveTabId(rec.id);
         if (editor) editor.commands.setContent(rec.content, { emitUpdate: false });
       } else if (parsed.kind === 'local') {
+        const target = documentsRef.current.find((d) => d.id === parsed.docId && !d.trashed);
+        if (!target || target.share?.generalAccess === 'restricted') {
+          setRestrictedAccess(true);
+          return;
+        }
         setRestrictedAccess(false);
         setSharedDoc(null);
         setActiveDocId(parsed.docId);
@@ -711,10 +723,10 @@ export function App() {
     const baseTop = Math.round(activeDoc.pageSetup.margins.top * 96 * scaleFactor);
     const baseBottom = Math.round(activeDoc.pageSetup.margins.bottom * 96 * scaleFactor);
 
-    const minBandH = Math.round(88 * scaleFactor);
+    const minBandH = Math.round(92 * scaleFactor);
     const maxBandH = Math.round(136 * scaleFactor);
     const computeBandH = (marginPx: number) =>
-      Math.max(minBandH, Math.min(maxBandH, Math.round(Math.max(marginPx * 0.92, minH * 0.078))));
+      Math.max(minBandH, Math.min(maxBandH, Math.round(Math.max(marginPx * 0.96, minH * 0.082))));
     const hBandH = computeBandH(baseTop);
     const fBandH = computeBandH(baseBottom);
 
@@ -2317,6 +2329,27 @@ export function App() {
   const printWIn = oriented.widthIn;
   const printHIn = oriented.heightIn;
 
+  const hasTaskLinkAccess = Boolean(
+    !restrictedAccess &&
+      (activeDoc.share?.generalAccess === 'anyone' || sharedDoc || initialHashShare)
+  );
+
+  const commitTaskUpdate = (
+    updater: (prev: DocumentTask[]) => DocumentTask[],
+    toastMsg?: string
+  ) => {
+    if (!hasTaskLinkAccess) return;
+    const nextTasks = updater(activeDoc.tasks || []);
+    updateActiveDoc((d) => ({ ...d, tasks: nextTasks }));
+    if (sharedDoc) {
+      const res = createShareUrl({ ...activeDoc, tasks: nextTasks });
+      if (res.portable && window.history.replaceState) {
+        window.history.replaceState(null, '', res.url);
+      }
+    }
+    if (toastMsg) notify(toastMsg);
+  };
+
   const updateHeaderFooterText = (
     pos: 'header' | 'footer',
     value: string,
@@ -2497,6 +2530,7 @@ export function App() {
       const idleHeight = hasAnyVisible
         ? bandMinHeightPx
         : Math.max(24, (pos === 'header' ? padTop : padBottom) - 10);
+      const idleEdgeOffsetPx = Math.round(18 * scale);
 
       return (
         <div
@@ -2507,12 +2541,17 @@ export function App() {
           style={{
             paddingLeft: `${bandPadL}px`,
             paddingRight: `${bandPadR}px`,
+            ...(pos === 'header'
+              ? { paddingBottom: `${idleEdgeOffsetPx}px` }
+              : { paddingTop: `${idleEdgeOffsetPx}px` }),
             minHeight: `${idleHeight}px`,
             fontSize: `${bandFontPx}px`,
           }}
-          className={`flex w-full items-center justify-between gap-3 ${
-            hasAnyVisible ? '' : 'no-print'
-          } ${isEditable ? 'pointer-events-auto cursor-text' : 'select-none'}`}
+          className={`flex w-full justify-between gap-3 ${
+            pos === 'header' ? 'items-end' : 'items-start'
+          } ${hasAnyVisible ? '' : 'no-print'} ${
+            isEditable ? 'pointer-events-auto cursor-text' : 'select-none'
+          }`}
         >
           <span className="paper-band-input flex min-w-0 flex-1 items-center justify-start gap-1.5 text-left truncate">
             {renderSideText('left')}
@@ -2528,16 +2567,20 @@ export function App() {
     }
 
     const pageSurfaceBg = darkPaper ? '#1c1e24' : activeDoc.pageSetup.pageColor || '#FFFFFF';
+    const activeEdgeOffsetPx = Math.round(14 * scale);
 
     const inputRow = (
       <div
         style={{
           paddingLeft: `${bandPadL}px`,
           paddingRight: `${bandPadR}px`,
+          ...(pos === 'header'
+            ? { paddingBottom: `${activeEdgeOffsetPx}px` }
+            : { paddingTop: `${activeEdgeOffsetPx}px` }),
           minHeight: `${bandMinHeightPx}px`,
           backgroundColor: pageSurfaceBg,
         }}
-        className="flex w-full items-center gap-2 py-2"
+        className={`flex w-full gap-2 ${pos === 'header' ? 'items-end' : 'items-start'}`}
       >
         {numStr && numAlign === 'left' && (
           <span style={{ fontSize: `${bandFontPx}px` }} className="paper-band-input inline-flex h-7 shrink-0 items-center font-mono">
@@ -3387,6 +3430,50 @@ export function App() {
                   content: json,
                   comments: d.comments.filter((c) => c.id !== commentId),
                 }));
+              }}
+              hasTaskLinkAccess={hasTaskLinkAccess}
+              isOwnerSession={!sharedAccessLock}
+              onAddTask={(input) => {
+                const profile = getLocalUserProfile();
+                const entry: DocumentTask = {
+                  id: generateId('task'),
+                  time: input.time,
+                  day: input.day,
+                  month: input.month,
+                  year: input.year,
+                  note: input.note,
+                  author: profile.name,
+                  authorColor: profile.avatarColor,
+                  createdAt: new Date().toISOString(),
+                  completed: false,
+                };
+                commitTaskUpdate((prev) => [entry, ...prev], 'Tugas berhasil ditambahkan');
+              }}
+              onToggleTaskComplete={(taskId) =>
+                commitTaskUpdate((prev) =>
+                  prev.map((t) => (t.id === taskId ? { ...t, completed: !t.completed } : t))
+                )
+              }
+              onDeleteTask={(taskId) =>
+                commitTaskUpdate((prev) => prev.filter((t) => t.id !== taskId))
+              }
+              onActivateTaskLink={() => {
+                if (sharedAccessLock) return;
+                const nextShare: ShareSettings = {
+                  ...activeDoc.share,
+                  generalAccess: 'anyone',
+                };
+                const updatedDoc: DocumentRecord = { ...activeDoc, share: nextShare };
+                updateActiveDoc((d) => ({ ...d, share: nextShare }));
+                const link = createShareUrl(updatedDoc, nextShare).url;
+                void copyTextSafely(link);
+                notify('Link Public diaktifkan & disalin');
+              }}
+              onCopyTaskLink={() => {
+                const link = createShareUrl(activeDoc).url;
+                void copyTextSafely(link).then((ok) => {
+                  if (ok) notify('Link tugas disalin');
+                });
               }}
             />
           </>

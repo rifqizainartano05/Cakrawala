@@ -6,7 +6,18 @@ export interface SharedPayload {
   mode: EditorMode;
   doc: Pick<
     DocumentRecord,
-    'id' | 'title' | 'content' | 'pageSetup' | 'headerFooter' | 'comments' | 'share' | 'updatedAt'
+    | 'id'
+    | 'title'
+    | 'docKind'
+    | 'content'
+    | 'spreadsheet'
+    | 'presentationMeta'
+    | 'pageSetup'
+    | 'headerFooter'
+    | 'comments'
+    | 'tasks'
+    | 'share'
+    | 'updatedAt'
   >;
 }
 
@@ -30,10 +41,14 @@ export function createShareUrl(
     doc: {
       id: doc.id,
       title: doc.title,
+      docKind: doc.docKind,
       content: doc.content,
+      spreadsheet: doc.spreadsheet,
+      presentationMeta: doc.presentationMeta,
       pageSetup: doc.pageSetup,
       headerFooter: doc.headerFooter,
       comments: doc.comments,
+      tasks: doc.tasks || [],
       share: effectiveShare,
       updatedAt: doc.updatedAt,
     },

@@ -5,13 +5,13 @@ import {
   ArrowRight,
   Check,
   ChevronRight,
+  ClipboardList,
   Globe,
   MessageSquare,
   Moon,
   PanelBottom,
   PanelLeft,
   PanelRight,
-  Pencil,
   Search,
   Star,
   Sun,
@@ -397,7 +397,7 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
           { label: 'Statistik & Jumlah Teks', shortcut: 'Ctrl+J', onClick: actions.onToggleBottomPanel },
           { label: 'Sheet Inspector', onClick: () => onToggleRightPanel('inspector') },
           { label: 'Review Comments', onClick: () => onToggleRightPanel('comments') },
-          { label: 'Edit Activity Log', onClick: () => onToggleRightPanel('activity') },
+          { label: 'Berikan Tugas', onClick: () => onToggleRightPanel('activity') },
         ],
         Help: helpMenu,
       }
@@ -479,7 +479,7 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
           { label: 'Word Count & Slide Stats', shortcut: 'Ctrl+Shift+C', onClick: actions.onOpenWordCount },
           { label: 'Statistik Teks', shortcut: 'Ctrl+J', onClick: actions.onToggleBottomPanel },
           { label: 'Review Comments', onClick: () => onToggleRightPanel('comments') },
-          { label: 'Edit Activity Log', onClick: () => onToggleRightPanel('activity') },
+          { label: 'Berikan Tugas', onClick: () => onToggleRightPanel('activity') },
         ],
         Help: helpMenu,
       }
@@ -703,13 +703,6 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
         : 'text-[var(--ide-text-secondary)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]'
     }`;
 
-  const latestEdit =
-    doc.editHistory && doc.editHistory.length > 0
-      ? doc.editHistory[0]
-      : doc.versions && doc.versions.length > 0
-      ? { editedAt: doc.versions[0].createdAt }
-      : { editedAt: doc.updatedAt };
-
   return (
     <header className="no-print relative z-30 select-none border-b border-[var(--ide-border)] bg-[var(--ide-bg-shell)]">
       {sharedSessionBanner?.active && (
@@ -926,12 +919,13 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
 
             <div className="mx-0.5 h-3.5 w-px bg-[var(--ide-border)]" />
 
-            {/* Editing Button -> Opens Docked Right Panel Showing Who Edited & Timestamp */}
+            {/* Tugas Button -> Opens Docked Right Panel for Task Assignment (Link-Holders Only) */}
             <button
               type="button"
               disabled={isWelcomeActive}
+              data-testid="tugas-toggle-btn"
               onClick={() => !isWelcomeActive && onToggleRightPanel('activity')}
-              title="Buka panel kanan: lihat siapa yang mengedit dan jam berapa"
+              title="Berikan Tugas (jam, tanggal, bulan, tahun, keterangan) — khusus pemegang link"
               aria-expanded={rightPanel === 'activity'}
               className={`inline-flex h-6 items-center gap-1.5 rounded border px-2 text-[11px] font-medium transition disabled:opacity-40 ${
                 rightPanel === 'activity'
@@ -939,16 +933,11 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
                   : 'border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] text-[var(--ide-text)] hover:border-[var(--ide-border-strong)]'
               }`}
             >
-              <Pencil className="h-3 w-3 text-[var(--ide-accent)]" />
-              <span className="hidden sm:inline">Editing</span>
-              {!isWelcomeActive && latestEdit && (
-                <span className="hidden font-mono text-[10px] text-[var(--ide-text-muted)] md:inline">
-                  ·{' '}
-                  {new Date(latestEdit.editedAt).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    hour12: false,
-                  })}
+              <ClipboardList className="h-3 w-3 text-[var(--ide-accent)]" />
+              <span className="hidden sm:inline">Tugas</span>
+              {!isWelcomeActive && (doc.tasks?.filter((t) => !t.completed).length || 0) > 0 && (
+                <span className="rounded-full bg-[var(--ide-bg-active)] px-1 font-mono text-[9.5px] font-semibold text-[var(--ide-accent)]">
+                  {doc.tasks!.filter((t) => !t.completed).length}
                 </span>
               )}
             </button>
