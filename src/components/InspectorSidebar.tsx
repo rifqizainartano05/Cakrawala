@@ -13,7 +13,9 @@ import {
 import {
   MARGIN_PRESETS,
   PAGE_COLOR_OPTIONS,
+  PAGE_NUMBER_FORMAT_OPTIONS,
   PAPER_DIMENSIONS,
+  promoteLowercaseWithCapsLock,
   resolvePaperDimensions,
 } from '../constants/editor';
 import type {
@@ -21,11 +23,9 @@ import type {
   DocumentRecord,
   DocumentStats,
   EditorMode,
-  HeaderFooterAlignment,
   HeaderFooterConfig,
   MarginPreset,
   Orientation,
-  PageNumberFormat,
   PageSetup,
   PaperSize,
   UserProfile,
@@ -69,6 +69,7 @@ interface InspectorSidebarProps {
   }) => void;
   onToggleTaskComplete: (taskId: string) => void;
   onDeleteTask: (taskId: string) => void;
+  capsLockOn?: boolean;
 }
 
 const INDONESIAN_MONTHS = [
@@ -112,6 +113,7 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
   onToggleTaskComplete,
   onDeleteTask,
   userProfile,
+  capsLockOn = false,
 }) => {
   const [filter, setFilter] = useState<'open' | 'resolved' | 'all'>('open');
   const [newCommentText, setNewCommentText] = useState('');
@@ -557,125 +559,26 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
             </div>
           </div>
 
-          {/* Custom Header, Footer & Page Numbering Config */}
-          <div className="space-y-2.5 rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/50 p-2.5">
-            <div className="text-[10px] font-semibold tracking-[0.06em] text-[var(--ide-text-muted)] uppercase">
-              Header, Footer & Nomor
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <label className="flex items-center gap-1.5 text-[11.5px] text-[var(--ide-text)]">
-                  <input
-                    type="checkbox"
-                    disabled={!canEdit}
-                    checked={headerFooter.showHeader}
-                    onChange={(e) =>
-                      onUpdateHeaderFooter({ ...headerFooter, showHeader: e.target.checked })
-                    }
-                    className="h-3.5 w-3.5 accent-[var(--ide-accent)]"
-                  />
-                  <span>Header</span>
-                </label>
-                {headerFooter.showHeader && (
-                  <div className="inline-flex rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5 text-[10px]">
-                    {(
-                      [
-                        { v: 'left', l: 'Kiri' },
-                        { v: 'center', l: 'Tengah' },
-                        { v: 'right', l: 'Kanan' },
-                      ] as { v: HeaderFooterAlignment; l: string }[]
-                    ).map((a) => (
-                      <button
-                        key={a.v}
-                        type="button"
-                        disabled={!canEdit}
-                        onClick={() =>
-                          onUpdateHeaderFooter({ ...headerFooter, headerAlign: a.v })
-                        }
-                        className={`rounded px-1.5 py-0.5 ${
-                          (headerFooter.headerAlign || 'left') === a.v
-                            ? 'bg-[var(--ide-accent)] text-white'
-                            : 'text-[var(--ide-text-muted)]'
-                        }`}
-                      >
-                        {a.l}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              {headerFooter.showHeader && (
-                <input
-                  type="text"
-                  disabled={!canEdit}
-                  value={headerFooter.headerText}
-                  onChange={(e) =>
-                    onUpdateHeaderFooter({ ...headerFooter, headerText: e.target.value })
-                  }
-                  placeholder="Teks header kustom…"
-                  className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 text-[11.5px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
-                />
+          {/* Page Numbering Config (Header & Footer edited directly on sheet) */}
+          <div
+            data-testid="inspector-page-numbers-card"
+            className="space-y-2 rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/50 p-2.5"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold tracking-[0.06em] text-[var(--ide-text-muted)] uppercase">
+                Nomor Halaman
+              </span>
+              {capsLockOn && (
+                <span
+                  data-testid="inspector-capslock-badge"
+                  className="rounded bg-[var(--ide-accent)]/15 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--ide-accent)]"
+                >
+                  CAPS LOCK
+                </span>
               )}
             </div>
 
-            <div className="space-y-1.5 border-t border-[var(--ide-border)] pt-2">
-              <div className="flex items-center justify-between gap-2">
-                <label className="flex items-center gap-1.5 text-[11.5px] text-[var(--ide-text)]">
-                  <input
-                    type="checkbox"
-                    disabled={!canEdit}
-                    checked={headerFooter.showFooter}
-                    onChange={(e) =>
-                      onUpdateHeaderFooter({ ...headerFooter, showFooter: e.target.checked })
-                    }
-                    className="h-3.5 w-3.5 accent-[var(--ide-accent)]"
-                  />
-                  <span>Footer</span>
-                </label>
-                {headerFooter.showFooter && (
-                  <div className="inline-flex rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5 text-[10px]">
-                    {(
-                      [
-                        { v: 'left', l: 'Kiri' },
-                        { v: 'center', l: 'Tengah' },
-                        { v: 'right', l: 'Kanan' },
-                      ] as { v: HeaderFooterAlignment; l: string }[]
-                    ).map((a) => (
-                      <button
-                        key={a.v}
-                        type="button"
-                        disabled={!canEdit}
-                        onClick={() =>
-                          onUpdateHeaderFooter({ ...headerFooter, footerAlign: a.v })
-                        }
-                        className={`rounded px-1.5 py-0.5 ${
-                          (headerFooter.footerAlign || 'left') === a.v
-                            ? 'bg-[var(--ide-accent)] text-white'
-                            : 'text-[var(--ide-text-muted)]'
-                        }`}
-                      >
-                        {a.l}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              {headerFooter.showFooter && (
-                <input
-                  type="text"
-                  disabled={!canEdit}
-                  value={headerFooter.footerText}
-                  onChange={(e) =>
-                    onUpdateHeaderFooter({ ...headerFooter, footerText: e.target.value })
-                  }
-                  placeholder="Teks footer kustom…"
-                  className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 text-[11.5px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
-                />
-              )}
-            </div>
-
-            <div className="space-y-2 border-t border-[var(--ide-border)] pt-2">
+            <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-1.5 text-[11.5px] text-[var(--ide-text)]">
                   <input
@@ -710,62 +613,33 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
 
               {headerFooter.showPageNumbers && (
                 <div className="space-y-1.5 pl-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10.5px] text-[var(--ide-text-muted)]">Posisi</span>
-                    <div className="inline-flex rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5 text-[10px]">
-                      {(
-                        [
-                          { v: 'left', l: 'Kiri' },
-                          { v: 'center', l: 'Tengah' },
-                          { v: 'right', l: 'Kanan' },
-                        ] as { v: HeaderFooterAlignment; l: string }[]
-                      ).map((a) => (
-                        <button
-                          key={a.v}
-                          type="button"
-                          disabled={!canEdit}
-                          onClick={() =>
-                            onUpdateHeaderFooter({ ...headerFooter, pageNumberAlign: a.v })
-                          }
-                          className={`rounded px-1.5 py-0.5 ${
-                            (headerFooter.pageNumberAlign || 'right') === a.v
-                              ? 'bg-[var(--ide-accent)] text-white'
-                              : 'text-[var(--ide-text-muted)]'
-                          }`}
-                        >
-                          {a.l}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10.5px] text-[var(--ide-text-muted)]">Format</span>
-                    <div className="inline-flex rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5 font-mono text-[10px]">
-                      {(
-                        [
-                          { v: 'arabic', l: '1,2,3' },
-                          { v: 'roman-lower', l: 'i,ii' },
-                          { v: 'roman-upper', l: 'I,II' },
-                        ] as { v: PageNumberFormat; l: string }[]
-                      ).map((fmt) => (
-                        <button
-                          key={fmt.v}
-                          type="button"
-                          disabled={!canEdit}
-                          onClick={() =>
-                            onUpdateHeaderFooter({ ...headerFooter, pageNumberFormat: fmt.v })
-                          }
-                          className={`rounded px-1.5 py-0.5 ${
-                            (headerFooter.pageNumberFormat || 'arabic') === fmt.v
-                              ? 'bg-[var(--ide-accent)] text-white'
-                              : 'text-[var(--ide-text-muted)]'
-                          }`}
-                        >
-                          {fmt.l}
-                        </button>
-                      ))}
-                    </div>
+                  <div className="text-[10.5px] text-[var(--ide-text-muted)]">Format Nomor</div>
+                  <div className="grid grid-cols-3 gap-1 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5 font-mono text-[10px]">
+                    {PAGE_NUMBER_FORMAT_OPTIONS.map((fmt) => (
+                      <button
+                        key={fmt.v}
+                        type="button"
+                        disabled={!canEdit}
+                        title={fmt.desc}
+                        data-testid={`inspector-num-fmt-${fmt.v}`}
+                        onClick={(e) => {
+                          const caps = Boolean(
+                            capsLockOn || e.getModifierState?.('CapsLock')
+                          );
+                          onUpdateHeaderFooter({
+                            ...headerFooter,
+                            pageNumberFormat: promoteLowercaseWithCapsLock(fmt.v, caps),
+                          });
+                        }}
+                        className={`rounded px-1.5 py-1 text-center ${
+                          (headerFooter.pageNumberFormat || 'arabic') === fmt.v
+                            ? 'bg-[var(--ide-accent)] font-semibold text-white'
+                            : 'text-[var(--ide-text-muted)] hover:text-[var(--ide-text)]'
+                        }`}
+                      >
+                        {fmt.shortLabel}
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}

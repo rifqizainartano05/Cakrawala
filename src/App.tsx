@@ -40,7 +40,11 @@ import { ProfileDialog, SettingsDialog } from './components/WorkbenchDialogs';
 import {
   DEFAULT_HEADER_FOOTER,
   DEFAULT_PAGE_SETUP,
+  PAGE_NUMBER_FORMAT_OPTIONS,
+  applyCapsLockToFormat,
+  applyCapsLockToListType,
   formatPageNumber,
+  promoteLowercaseWithCapsLock,
   resolveOrientedDimensions,
   resolveUnifiedBand,
 } from './constants/editor';
@@ -55,6 +59,7 @@ import type {
   EditorMode,
   HeaderFooterAlignment,
   HeaderFooterConfig,
+  PageNumberFormat,
   PageSetup,
   PresentationMeta,
   ShareSettings,
@@ -297,6 +302,12 @@ export function App() {
     pageNum: number;
   } | null>(null);
   const [bandOptionsOpen, setBandOptionsOpen] = useState(false);
+  const [bandNumMenu, setBandNumMenu] = useState<{
+    source: 'number' | 'strip';
+    pos: 'header' | 'footer';
+    pageNum: number;
+  } | null>(null);
+  const [capsLockOn, setCapsLockOn] = useState(false);
   const [copiedSheetStyle, setCopiedSheetStyle] = useState<SpreadsheetCellStyle | null>(null);
   const [sheetSelection, setSheetSelection] = useState<SheetSelection>({
     anchorRow: 0,
@@ -601,6 +612,7 @@ export function App() {
       setLinkFloating(null);
       setActiveBandEdit(null);
       setBandOptionsOpen(false);
+      setBandNumMenu(null);
       setCopiedFormat(null);
       setCopiedSheetStyle(null);
       if (scrollContainerRef.current) {
@@ -977,6 +989,7 @@ export function App() {
     setCopiedSheetStyle(null);
     setActiveBandEdit(null);
     setBandOptionsOpen(false);
+    setBandNumMenu(null);
     setFindOpen(false);
     setPageSetupOpen(false);
     setHeaderFooterOpen(false);
@@ -1613,6 +1626,68 @@ export function App() {
     handleCloseTab,
     createFromTemplate,
     openCommandPaletteWith,
+  ]);
+
+  // CapsLock casing sync + outside-click close for page-number format menu
+  useEffect(() => {
+    const handleCapsSync = (e: KeyboardEvent | MouseEvent) => {
+      if (typeof e.getModifierState !== 'function') return;
+      const nextCaps = Boolean(e.getModifierState('CapsLock'));
+      setCapsLockOn(nextCaps);
+      if ('key' in e && e.type === 'keyup' && e.key === 'CapsLock') {
+        if (mode !== 'editing' || isWelcomeActive) return;
+        const hf = activeDoc.headerFooter;
+        if (editor?.isFocused && editor.isActive('orderedList')) {
+          const curType = String(editor.getAttributes('orderedList')?.type || '1');
+          const toggledType = applyCapsLockToListType(curType, nextCaps);
+          if (toggledType !== curType) {
+            editor.chain().focus().updateAttributes('orderedList', { type: toggledType }).run();
+          }
+          return;
+        }
+        if (
+          hf.showPageNumbers &&
+          (!editor?.isFocused ||
+            activeBandEdit !== null ||
+            bandNumMenu !== null ||
+            rightPanel === 'inspector')
+        ) {
+          const curFmt = hf.pageNumberFormat || 'arabic';
+          const nextFmt = applyCapsLockToFormat(curFmt, nextCaps);
+          if (nextFmt !== curFmt) {
+            updateActiveDoc((d) => ({
+              ...d,
+              headerFooter: { ...d.headerFooter, pageNumberFormat: nextFmt },
+            }));
+          }
+        }
+      }
+    };
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (!target?.closest('[data-band-num-wrap="true"]')) {
+        setBandNumMenu(null);
+      }
+    };
+    window.addEventListener('keydown', handleCapsSync, true);
+    window.addEventListener('keyup', handleCapsSync, true);
+    window.addEventListener('mousedown', handleCapsSync, true);
+    window.addEventListener('mousedown', handleOutsideClick);
+    return () => {
+      window.removeEventListener('keydown', handleCapsSync, true);
+      window.removeEventListener('keyup', handleCapsSync, true);
+      window.removeEventListener('mousedown', handleCapsSync, true);
+      window.removeEventListener('mousedown', handleOutsideClick);
+    };
+  }, [
+    mode,
+    isWelcomeActive,
+    activeDoc.headerFooter,
+    editor,
+    activeBandEdit,
+    bandNumMenu,
+    rightPanel,
+    updateActiveDoc,
   ]);
 
   // Sash Resize Handler
@@ -2552,6 +2627,7 @@ export function App() {
       },
     }));
     setBandOptionsOpen(false);
+    setBandNumMenu(null);
     setActiveBandEdit(null);
   };
 
@@ -2599,6 +2675,124 @@ export function App() {
       ? 'Header'
       : 'Footer';
 
+    const selectPageNumberFormat = (
+      rawFmt: PageNumberFormat,
+      capsHint: boolean
+    ) => {
+      const resolvedFmt = promoteLowercaseWithCapsLock(rawFmt, capsHint);
+      updateActiveDoc((d) => ({
+        ...d,
+        headerFooter: { ...d.headerFooter, pageNumberFormat: resolvedFmt },
+      }));
+      setBandNumMenu(null);
+    };
+
+    const renderPageNumberMenu = (source: 'number' | 'strip') => {
+      if (
+        !bandNumMenu ||
+        bandNumMenu.pos !== pos ||
+        bandNumMenu.pageNum !== pageNum ||
+        bandNumMenu.source !== source
+      ) {
+        return null;
+      }
+      const curFmt = hf.pageNumberFormat || 'arabic';
+      const verticalPos =
+        source === 'strip'
+          ? pos === 'header'
+            ? 'top-full mt-1'
+            : 'bottom-full mb-1'
+          : pos === 'header'
+          ? 'top-full mt-1'
+          : 'bottom-full mb-1';
+      return (
+        <div
+          data-testid="band-num-format-menu"
+          data-band-num-wrap="true"
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className={`no-print absolute right-0 z-50 w-52 rounded-md border border-slate-200 bg-white p-1 text-slate-800 shadow-xl ${verticalPos}`}
+        >
+          <div className="flex items-center justify-between border-b border-slate-100 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+            <span>Format Nomor</span>
+            {capsLockOn && (
+              <span
+                data-testid="band-num-capslock-badge"
+                className="rounded bg-blue-50 px-1.5 py-0.5 font-mono text-[9px] text-[#1a73e8]"
+              >
+                CAPS
+              </span>
+            )}
+          </div>
+          <div className="py-0.5">
+            {PAGE_NUMBER_FORMAT_OPTIONS.map((opt) => (
+              <button
+                key={opt.v}
+                type="button"
+                data-testid={`band-num-fmt-${opt.v}`}
+                onClick={(e) => {
+                  const caps = Boolean(capsLockOn || e.getModifierState?.('CapsLock'));
+                  selectPageNumberFormat(opt.v, caps);
+                }}
+                className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-[11.5px] hover:bg-slate-100 ${
+                  curFmt === opt.v ? 'bg-blue-50 font-semibold text-[#1a73e8]' : 'text-slate-700'
+                }`}
+              >
+                <span className="font-mono">{opt.label}</span>
+                <span className="text-[10px] text-slate-500">{opt.desc}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      );
+    };
+
+    const renderInteractivePageNumber = (slotKey: string, inlineCenter = false) => {
+      if (!numStr) return null;
+      if (!isEditable) {
+        return (
+          <span
+            key={slotKey}
+            style={{ fontSize: `${bandFontPx}px`, lineHeight: `${bandLinePx}px` }}
+            className="paper-band-input inline-flex shrink-0 items-center font-mono"
+          >
+            {numStr}
+          </span>
+        );
+      }
+      return (
+        <span
+          key={slotKey}
+          data-band-num-wrap="true"
+          className={`relative inline-flex shrink-0 items-center ${inlineCenter ? 'align-baseline' : ''}`}
+        >
+          <button
+            type="button"
+            data-testid={`band-num-${pos}-${pageNum}`}
+            title="Klik untuk ubah format nomor (1, 01, i, I, a, A)"
+            style={{ fontSize: `${bandFontPx}px`, lineHeight: `${bandLinePx}px` }}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              setCapsLockOn(Boolean(e.getModifierState?.('CapsLock')));
+            }}
+            onClick={(e) => {
+              e.stopPropagation();
+              setBandOptionsOpen(false);
+              setBandNumMenu((prev) =>
+                prev?.pos === pos && prev?.pageNum === pageNum && prev?.source === 'number'
+                  ? null
+                  : { source: 'number', pos, pageNum }
+              );
+            }}
+            className="paper-band-input inline-flex cursor-pointer items-center rounded px-1 font-mono transition hover:bg-blue-50/90 hover:text-[#1a73e8]"
+          >
+            {numStr}
+          </button>
+          {renderPageNumberMenu('number')}
+        </span>
+      );
+    };
+
     if (!isActiveBand) {
       const displayText = bandText.length > 0
         ? (bandText.endsWith('\n') ? `${bandText}\u200B` : bandText)
@@ -2608,7 +2802,8 @@ export function App() {
         <div
           data-band={`${pos}-${pageNum}`}
           onClick={() =>
-            isEditable && (setActiveBandEdit({ pos, pageNum }), setBandOptionsOpen(false))
+            isEditable &&
+            (setActiveBandEdit({ pos, pageNum }), setBandOptionsOpen(false), setBandNumMenu(null))
           }
           style={{
             paddingLeft: `${bandPadL}px`,
@@ -2623,14 +2818,7 @@ export function App() {
             isEditable ? 'pointer-events-auto cursor-text' : 'select-none'
           }`}
         >
-          {numStr && numAlign === 'left' && (
-            <span
-              style={{ lineHeight: `${bandLinePx}px` }}
-              className="paper-band-input inline-flex shrink-0 items-center font-mono"
-            >
-              {numStr}
-            </span>
-          )}
+          {numStr && numAlign === 'left' && renderInteractivePageNumber(`idle-left-${pos}-${pageNum}`)}
           <span
             data-band-text="true"
             style={{
@@ -2646,18 +2834,12 @@ export function App() {
                 : 'text-right'
             }`}
           >
-            {displayText || (numStr && numAlign === 'center' ? (
-              <span className="font-mono">{numStr}</span>
-            ) : null)}
+            {displayText ||
+              (numStr && numAlign === 'center'
+                ? renderInteractivePageNumber(`idle-center-${pos}-${pageNum}`, true)
+                : null)}
           </span>
-          {numStr && numAlign === 'right' && (
-            <span
-              style={{ lineHeight: `${bandLinePx}px` }}
-              className="paper-band-input inline-flex shrink-0 items-center font-mono"
-            >
-              {numStr}
-            </span>
-          )}
+          {numStr && numAlign === 'right' && renderInteractivePageNumber(`idle-right-${pos}-${pageNum}`)}
         </div>
       );
     }
@@ -2675,14 +2857,7 @@ export function App() {
         }}
         className={`flex w-full gap-2 ${pos === 'header' ? 'items-start' : 'items-end'}`}
       >
-        {numStr && numAlign === 'left' && (
-          <span
-            style={{ fontSize: `${bandFontPx}px`, lineHeight: `${bandLinePx}px` }}
-            className="paper-band-input inline-flex shrink-0 items-center font-mono"
-          >
-            {numStr}
-          </span>
-        )}
+        {numStr && numAlign === 'left' && renderInteractivePageNumber(`edit-left-${pos}-${pageNum}`)}
         <textarea
           key={focusKey}
           ref={(el) => {
@@ -2704,6 +2879,7 @@ export function App() {
             if (e.key === 'Escape') {
               setActiveBandEdit(null);
               setBandOptionsOpen(false);
+              setBandNumMenu(null);
             }
           }}
           style={{
@@ -2720,14 +2896,7 @@ export function App() {
               : 'text-right'
           }`}
         />
-        {numStr && numAlign !== 'left' && (
-          <span
-            style={{ fontSize: `${bandFontPx}px`, lineHeight: `${bandLinePx}px` }}
-            className="paper-band-input inline-flex shrink-0 items-center font-mono"
-          >
-            {numStr}
-          </span>
-        )}
+        {numStr && numAlign !== 'left' && renderInteractivePageNumber(`edit-right-${pos}-${pageNum}`)}
       </div>
     );
 
@@ -2787,11 +2956,44 @@ export function App() {
             />
             <span>Halaman pertama berbeda</span>
           </label>
+          {hf.showPageNumbers && hf.pageNumberPosition === pos && (
+            <div data-band-num-wrap="true" className="relative inline-flex items-center">
+              <button
+                type="button"
+                data-testid="band-strip-num-btn"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setCapsLockOn(Boolean(e.getModifierState?.('CapsLock')));
+                }}
+                onClick={() => {
+                  setBandOptionsOpen(false);
+                  setBandNumMenu((prev) =>
+                    prev?.pos === pos && prev?.pageNum === pageNum && prev?.source === 'strip'
+                      ? null
+                      : { source: 'strip', pos, pageNum }
+                  );
+                }}
+                className="inline-flex items-center gap-1 rounded border border-slate-300/80 bg-white/80 px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#1a73e8] hover:bg-blue-50"
+              >
+                <span>
+                  Nomor:{' '}
+                  {PAGE_NUMBER_FORMAT_OPTIONS.find(
+                    (o) => o.v === (hf.pageNumberFormat || 'arabic')
+                  )?.shortLabel || '1,2,3'}
+                </span>
+                <ChevronDown className="h-3 w-3" />
+              </button>
+              {renderPageNumberMenu('strip')}
+            </div>
+          )}
           <div className="relative">
             <button
               type="button"
               data-testid="band-opsi-btn"
-              onClick={() => setBandOptionsOpen((o) => !o)}
+              onClick={() => {
+                setBandNumMenu(null);
+                setBandOptionsOpen((o) => !o);
+              }}
               className="inline-flex items-center gap-0.5 font-medium text-[#1a73e8] hover:underline"
             >
               <span>Opsi</span>
@@ -3484,6 +3686,7 @@ export function App() {
               doc={activeDoc}
               userProfile={userProfile}
               stats={stats}
+              capsLockOn={capsLockOn}
               onUpdatePageSetup={(pageSetup: PageSetup) => {
                 if (mode !== 'editing') return;
                 recordPageSetupHistory(activeDoc.pageSetup, pageSetup);

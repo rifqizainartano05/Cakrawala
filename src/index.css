@@ -254,6 +254,22 @@
   margin: 0.25em 0 0.75em;
 }
 
+.cakrawala-editor .ProseMirror ol[type="a"] {
+  list-style-type: lower-alpha;
+}
+
+.cakrawala-editor .ProseMirror ol[type="A"] {
+  list-style-type: upper-alpha;
+}
+
+.cakrawala-editor .ProseMirror ol[type="i"] {
+  list-style-type: lower-roman;
+}
+
+.cakrawala-editor .ProseMirror ol[type="I"] {
+  list-style-type: upper-roman;
+}
+
 .cakrawala-editor .ProseMirror li {
   margin-bottom: 0.25em;
 }

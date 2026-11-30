@@ -453,10 +453,95 @@ export function toRomanNumeral(num: number, uppercase = false): string {
   return uppercase ? out.toUpperCase() : out;
 }
 
+export const PAGE_NUMBER_FORMAT_OPTIONS: {
+  v: PageNumberFormat;
+  label: string;
+  shortLabel: string;
+  desc: string;
+}[] = [
+  { v: 'arabic', label: '1, 2, 3', shortLabel: '1,2,3', desc: 'Angka' },
+  { v: 'arabic-padded', label: '01, 02, 03', shortLabel: '01,02', desc: 'Angka 01' },
+  { v: 'roman-lower', label: 'i, ii, iii', shortLabel: 'i,ii', desc: 'Romawi kecil' },
+  { v: 'roman-upper', label: 'I, II, III', shortLabel: 'I,II', desc: 'Romawi besar' },
+  { v: 'alpha-lower', label: 'a, b, c', shortLabel: 'a,b,c', desc: 'Huruf kecil' },
+  { v: 'alpha-upper', label: 'A, B, C', shortLabel: 'A,B,C', desc: 'Huruf besar' },
+];
+
+export const ORDERED_LIST_FORMAT_OPTIONS: {
+  type: '1' | 'a' | 'A' | 'i' | 'I';
+  label: string;
+  desc: string;
+}[] = [
+  { type: '1', label: '1. 2. 3.', desc: 'Angka' },
+  { type: 'a', label: 'a. b. c.', desc: 'Huruf kecil' },
+  { type: 'A', label: 'A. B. C.', desc: 'Huruf besar' },
+  { type: 'i', label: 'i. ii. iii.', desc: 'Romawi kecil' },
+  { type: 'I', label: 'I. II. III.', desc: 'Romawi besar' },
+];
+
+export function toAlphaNumeral(num: number, uppercase = false): string {
+  let n = Math.max(1, Math.floor(num));
+  let out = '';
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(97 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return uppercase ? out.toUpperCase() : out;
+}
+
+export function applyCapsLockToFormat(
+  format: PageNumberFormat,
+  capsLockOn: boolean
+): PageNumberFormat {
+  if (capsLockOn) {
+    if (format === 'roman-lower') return 'roman-upper';
+    if (format === 'alpha-lower') return 'alpha-upper';
+  } else {
+    if (format === 'roman-upper') return 'roman-lower';
+    if (format === 'alpha-upper') return 'alpha-lower';
+  }
+  return format;
+}
+
+export function promoteLowercaseWithCapsLock(
+  format: PageNumberFormat,
+  capsLockOn: boolean
+): PageNumberFormat {
+  if (!capsLockOn) return format;
+  if (format === 'roman-lower') return 'roman-upper';
+  if (format === 'alpha-lower') return 'alpha-upper';
+  return format;
+}
+
+export function applyCapsLockToListType(listType: string, capsLockOn: boolean): string {
+  if (capsLockOn) {
+    if (listType === 'a') return 'A';
+    if (listType === 'i') return 'I';
+  } else {
+    if (listType === 'A') return 'a';
+    if (listType === 'I') return 'i';
+  }
+  return listType;
+}
+
 export function formatPageNumber(pageNum: number, format: PageNumberFormat = 'arabic'): string {
-  if (format === 'roman-lower') return toRomanNumeral(pageNum, false);
-  if (format === 'roman-upper') return toRomanNumeral(pageNum, true);
-  return String(Math.max(1, Math.floor(pageNum)));
+  const n = Math.max(1, Math.floor(pageNum));
+  switch (format) {
+    case 'arabic-padded':
+      return String(n).padStart(2, '0');
+    case 'roman-lower':
+      return toRomanNumeral(n, false);
+    case 'roman-upper':
+      return toRomanNumeral(n, true);
+    case 'alpha-lower':
+      return toAlphaNumeral(n, false);
+    case 'alpha-upper':
+      return toAlphaNumeral(n, true);
+    case 'arabic':
+    default:
+      return String(n);
+  }
 }
 
 export function resolveUnifiedBand(

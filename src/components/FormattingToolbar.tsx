@@ -37,8 +37,10 @@ import {
   FONT_SIZES,
   HIGHLIGHT_COLOR_SWATCHES,
   LINE_HEIGHTS,
+  ORDERED_LIST_FORMAT_OPTIONS,
   TEXT_COLOR_SWATCHES,
   ZOOM_LEVELS,
+  applyCapsLockToListType,
 } from '../constants/editor';
 import type { EditorMode, HeaderFooterAlignment } from '../types/document';
 
@@ -923,17 +925,43 @@ export const FormattingToolbar: React.FC<FormattingToolbarProps> = ({
             <ChevronDown className="h-2.5 w-2.5 opacity-60" />
           </button>
           {openPopover === 'orderedList' && (
-            <div className="absolute right-0 top-full z-50 mt-1 w-36 rounded-md border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] py-1 shadow-xl">
-              <button
-                type="button"
-                onClick={() => {
-                  editor.chain().focus().toggleOrderedList().run();
-                  setOpenPopover(null);
-                }}
-                className="block w-full px-3 py-1.5 text-left text-[11.5px] text-[var(--ide-text)] hover:bg-[var(--ide-bg-hover)]"
-              >
-                1. 2. 3. Standar
-              </button>
+            <div
+              data-testid="ordered-list-format-menu"
+              className="absolute right-0 top-full z-50 mt-1 w-44 rounded-md border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] py-1 shadow-xl"
+            >
+              {ORDERED_LIST_FORMAT_OPTIONS.map((opt) => {
+                const activeType = editor.isActive('orderedList')
+                  ? editor.getAttributes('orderedList')?.type || '1'
+                  : null;
+                return (
+                  <button
+                    key={opt.type}
+                    type="button"
+                    data-testid={`ordered-list-fmt-${opt.type}`}
+                    onClick={(e) => {
+                      const caps = Boolean(e.getModifierState?.('CapsLock'));
+                      const chosen =
+                        caps && (opt.type === 'a' || opt.type === 'i')
+                          ? applyCapsLockToListType(opt.type, true)
+                          : opt.type;
+                      const chain = editor.chain().focus();
+                      if (!editor.isActive('orderedList')) {
+                        chain.toggleOrderedList();
+                      }
+                      chain.updateAttributes('orderedList', { type: chosen }).run();
+                      setOpenPopover(null);
+                    }}
+                    className={`flex w-full items-center justify-between px-3 py-1.5 text-left text-[11.5px] hover:bg-[var(--ide-bg-hover)] ${
+                      activeType === opt.type
+                        ? 'font-semibold text-[var(--ide-accent)]'
+                        : 'text-[var(--ide-text)]'
+                    }`}
+                  >
+                    <span className="font-mono">{opt.label}</span>
+                    <span className="text-[10px] text-[var(--ide-text-muted)]">{opt.desc}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

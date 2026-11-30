@@ -50,7 +50,13 @@ export interface PageSetup {
   columns?: 1 | 2 | 3;
 }
 
-export type PageNumberFormat = 'arabic' | 'roman-lower' | 'roman-upper';
+export type PageNumberFormat =
+  | 'arabic'
+  | 'arabic-padded'
+  | 'roman-lower'
+  | 'roman-upper'
+  | 'alpha-lower'
+  | 'alpha-upper';
 export type HeaderFooterAlignment = 'left' | 'center' | 'right';
 
 export interface HeaderFooterSlots {

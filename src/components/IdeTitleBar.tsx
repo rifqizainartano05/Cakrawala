@@ -499,7 +499,7 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
             children: [
               { label: 'Header', onClick: () => actions.onActivateHeaderFooter?.('header') },
               { label: 'Footer', onClick: () => actions.onActivateHeaderFooter?.('footer') },
-              { label: 'Nomor halaman (1 / i / I)…', onClick: actions.onOpenHeaderFooter },
+              { label: 'Nomor halaman (1 / i / I / a / A)…', onClick: actions.onOpenHeaderFooter },
             ],
           },
           {

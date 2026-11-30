@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import type {
-  HeaderFooterAlignment,
-  HeaderFooterConfig,
-  PageNumberFormat,
-} from '../types/document';
+import {
+  PAGE_NUMBER_FORMAT_OPTIONS,
+  applyCapsLockToFormat,
+  promoteLowercaseWithCapsLock,
+} from '../constants/editor';
+import type { HeaderFooterAlignment, HeaderFooterConfig } from '../types/document';
 
 interface HeaderFooterModalProps {
   isOpen: boolean;
@@ -26,17 +27,43 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({
   onSave,
 }) => {
   const [draft, setDraft] = useState<HeaderFooterConfig>(config);
+  const [capsLockOn, setCapsLockOn] = useState(false);
 
   useEffect(() => {
     if (isOpen) setDraft(structuredClone(config));
   }, [isOpen, config]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const syncCaps = (e: KeyboardEvent | MouseEvent) => {
+      const nextCaps = Boolean(e.getModifierState?.('CapsLock'));
+      setCapsLockOn(nextCaps);
+      if ('key' in e && e.type === 'keyup' && e.key === 'CapsLock') {
+        setDraft((p) =>
+          p.showPageNumbers
+            ? {
+                ...p,
+                pageNumberFormat: applyCapsLockToFormat(p.pageNumberFormat || 'arabic', nextCaps),
+              }
+            : p
+        );
+      }
+    };
+    window.addEventListener('keydown', syncCaps);
+    window.addEventListener('keyup', syncCaps);
+    window.addEventListener('mousedown', syncCaps);
+    return () => {
+      window.removeEventListener('keydown', syncCaps);
+      window.removeEventListener('keyup', syncCaps);
+      window.removeEventListener('mousedown', syncCaps);
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   const headerAlign = draft.headerAlign || 'left';
   const footerAlign = draft.footerAlign || 'left';
   const numFormat = draft.pageNumberFormat || 'arabic';
-  const numAlign = draft.pageNumberAlign || 'right';
 
   return (
     <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -179,15 +206,22 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({
               />
               Halaman pertama berbeda
             </label>
-            <label className="flex items-center gap-2 font-medium text-[var(--ide-text)]">
-              <input
-                type="checkbox"
-                checked={draft.showPageNumbers}
-                onChange={(e) => setDraft((p) => ({ ...p, showPageNumbers: e.target.checked }))}
-                className="h-4 w-4 accent-[var(--ide-accent)]"
-              />
-              Nomor Halaman Kustom (1 / i / I)
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-2 font-medium text-[var(--ide-text)]">
+                <input
+                  type="checkbox"
+                  checked={draft.showPageNumbers}
+                  onChange={(e) => setDraft((p) => ({ ...p, showPageNumbers: e.target.checked }))}
+                  className="h-4 w-4 accent-[var(--ide-accent)]"
+                />
+                Nomor Halaman Kustom (1 / i / I / a / A)
+              </label>
+              {capsLockOn && draft.showPageNumbers && (
+                <span className="rounded bg-[var(--ide-accent)]/15 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--ide-accent)]">
+                  CAPS LOCK
+                </span>
+              )}
+            </div>
             {draft.showPageNumbers && (
               <div className="space-y-2 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] p-2.5">
                 <div className="flex items-center justify-between">
@@ -210,40 +244,21 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-[var(--ide-text-muted)]">Posisi:</span>
-                  <div className="inline-flex rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5 text-[10.5px]">
-                    {ALIGN_OPTIONS.map((a) => (
-                      <button
-                        key={a.value}
-                        type="button"
-                        onClick={() => setDraft((p) => ({ ...p, pageNumberAlign: a.value }))}
-                        className={`rounded px-2.5 py-0.5 ${
-                          numAlign === a.value
-                            ? 'bg-[var(--ide-accent)] font-medium text-white'
-                            : 'text-[var(--ide-text-secondary)]'
-                        }`}
-                      >
-                        {a.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-[var(--ide-text-muted)]">Format Angka:</span>
-                  <div className="inline-flex rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5 text-[10.5px]">
-                    {(
-                      [
-                        { v: 'arabic', label: '1, 2, 3' },
-                        { v: 'roman-lower', label: 'i, ii, iii' },
-                        { v: 'roman-upper', label: 'I, II, III' },
-                      ] as { v: PageNumberFormat; label: string }[]
-                    ).map((fmt) => (
+                <div className="flex items-start justify-between gap-2">
+                  <span className="pt-1 text-[11px] text-[var(--ide-text-muted)]">Format Angka:</span>
+                  <div className="grid grid-cols-3 gap-1 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5 text-[10.5px]">
+                    {PAGE_NUMBER_FORMAT_OPTIONS.map((fmt) => (
                       <button
                         key={fmt.v}
                         type="button"
-                        onClick={() => setDraft((p) => ({ ...p, pageNumberFormat: fmt.v }))}
+                        title={fmt.desc}
+                        onClick={(e) => {
+                          const caps = Boolean(capsLockOn || e.getModifierState?.('CapsLock'));
+                          setDraft((p) => ({
+                            ...p,
+                            pageNumberFormat: promoteLowercaseWithCapsLock(fmt.v, caps),
+                          }));
+                        }}
                         className={`rounded px-2 py-0.5 font-mono ${
                           numFormat === fmt.v
                             ? 'bg-[var(--ide-accent)] font-medium text-white'
