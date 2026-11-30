@@ -774,3 +774,37 @@ export function splitSlidesFromJson(content: JSONContent): JSONContent[][] {
   }
   return slides;
 }
+
+export function stripPageBreaksFromNodes(nodes: JSONContent[] | undefined): JSONContent[] {
+  if (!Array.isArray(nodes) || nodes.length === 0) return [{ type: 'paragraph' }];
+  const clean = nodes.filter((n) => n.type !== 'pageBreak');
+  return clean.length > 0 ? clean : [{ type: 'paragraph' }];
+}
+
+export function joinSlidesToJson(slides: JSONContent[][]): JSONContent {
+  const safeSlides = slides.length > 0 ? slides : [[{ type: 'paragraph' }]];
+  const content: JSONContent[] = [];
+  safeSlides.forEach((slideNodes, idx) => {
+    if (idx > 0) content.push({ type: 'pageBreak' });
+    content.push(...stripPageBreaksFromNodes(slideNodes));
+  });
+  return { type: 'doc', content };
+}
+
+export function extractSlideDocJson(deckDoc: JSONContent, slideIndex: number): JSONContent {
+  const slides = splitSlidesFromJson(deckDoc);
+  const clamped = Math.max(0, Math.min(slides.length - 1, slideIndex));
+  return { type: 'doc', content: stripPageBreaksFromNodes(slides[clamped]) };
+}
+
+export function replaceSlideAtIndex(
+  deckDoc: JSONContent,
+  slideIndex: number,
+  nextSlideNodes: JSONContent[] | undefined
+): JSONContent {
+  const slides = splitSlidesFromJson(deckDoc);
+  const clamped = Math.max(0, Math.min(slides.length - 1, slideIndex));
+  const cleanSlide = stripPageBreaksFromNodes(nextSlideNodes);
+  const nextSlides = slides.map((s, idx) => (idx === clamped ? cleanSlide : s));
+  return joinSlidesToJson(nextSlides);
+}

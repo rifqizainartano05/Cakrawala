@@ -425,7 +425,13 @@
   background-color: #f8fafc;
 }
 
-/* Page Break & Section Breaks (no stray label unless selected/continuous) */
+/* Page Break & Section Breaks (disabled in slides) */
+[data-doc-kind="presentation"] .cakrawala-editor .ProseMirror .doc-page-break,
+[data-doc-kind="presentation"] .cakrawala-editor .ProseMirror .doc-auto-page-spacer,
+[data-doc-kind="presentation"] .cakrawala-editor .ProseMirror [data-page-split-spacer="true"] {
+  display: none !important;
+}
+
 .cakrawala-editor .ProseMirror .doc-page-break {
   position: relative;
   display: flex;

@@ -12,7 +12,14 @@ import { EditorTabBar } from './components/EditorTabBar';
 import { FormattingToolbar, type CopiedFormat } from './components/FormattingToolbar';
 import { SpreadsheetToolbar, type BorderPresetMode } from './components/SpreadsheetToolbar';
 import { SpreadsheetCanvas, type SheetSelection } from './components/SpreadsheetCanvas';
-import { PresentationToolbar, splitSlidesFromJson } from './components/PresentationToolbar';
+import {
+  PresentationToolbar,
+  extractSlideDocJson,
+  joinSlidesToJson,
+  replaceSlideAtIndex,
+  splitSlidesFromJson,
+  stripPageBreaksFromNodes,
+} from './components/PresentationToolbar';
 import { PresentationSlideshowModal } from './components/PresentationSlideshowModal';
 import { EditorRuler } from './components/EditorRuler';
 import { InspectorSidebar, type RightInspectorTab } from './components/InspectorSidebar';
@@ -382,12 +389,17 @@ export function App() {
     height: 560,
   });
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  const activeSlideIndexRef = useRef(0);
+  activeSlideIndexRef.current = activeSlideIndex;
+  const handleAddSlideRef = useRef<() => void>(() => {});
   const saveTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const lastAutoVersionAtRef = useRef<number>(Date.now());
   const broadcastRef = useRef<BroadcastChannel | null>(null);
   const activeDocIdRef = useRef(activeDoc.id);
   activeDocIdRef.current = activeDoc.id;
+  const activeDocRef = useRef(activeDoc);
+  activeDocRef.current = activeDoc;
   const documentsRef = useRef(documents);
   documentsRef.current = documents;
   const bandFocusKeyRef = useRef<string | null>(null);
@@ -396,7 +408,20 @@ export function App() {
     footer: 0,
   });
 
+  const resolveDocContentForEditor = useCallback((doc: DocumentRecord, slideIdx = 0): JSONContent => {
+    return doc.docKind === 'presentation' ? extractSlideDocJson(doc.content, slideIdx) : doc.content;
+  }, []);
+
+  const composeFullDocJson = useCallback(
+    (doc: DocumentRecord, editorJson: JSONContent, slideIdx = activeSlideIndexRef.current): JSONContent => {
+      if (doc.docKind !== 'presentation') return editorJson;
+      return replaceSlideAtIndex(doc.content, slideIdx, stripPageBreaksFromNodes(editorJson.content));
+    },
+    []
+  );
+
   useLayoutEffect(() => {
+    activeSlideIndexRef.current = 0;
     setActiveSlideIndex(0);
   }, [activeDoc.id]);
 
@@ -551,7 +576,7 @@ export function App() {
   // TipTap Editor Instance
   const editor = useEditor({
     extensions: createEditorExtensions(true, (count) => setMeasuredPageCount(count)),
-    content: activeDoc.content,
+    content: resolveDocContentForEditor(activeDoc, 0),
     editable: mode === 'editing',
     editorProps: {
       attributes: {
@@ -587,25 +612,27 @@ export function App() {
       setSaveState('saving');
       setEditorTick((t) => t + 1);
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-      const json = ed.getJSON();
+      const rawJson = ed.getJSON();
+      const slideIdxSnapshot = activeSlideIndexRef.current;
       saveTimerRef.current = window.setTimeout(() => {
         const nowMs = Date.now();
         updateActiveDoc((d) => {
+          const fullJson = composeFullDocJson(d, rawJson, slideIdxSnapshot);
           const latestVer = d.versions[0];
           const prevDocWords = computeDocumentStats(d.content).words;
           const prevVerWords = latestVer ? latestVer.wordCount : prevDocWords;
-          const nextWords = computeDocumentStats(json).words;
+          const nextWords = computeDocumentStats(fullJson).words;
           const editSummary = summarizeContentChange(prevDocWords, nextWords);
           const elapsed = nowMs - lastAutoVersionAtRef.current;
           const shouldCheckpoint =
-            (elapsed >= 12000 && JSON.stringify(json) !== JSON.stringify(latestVer?.content || {})) ||
+            (elapsed >= 12000 && JSON.stringify(fullJson) !== JSON.stringify(latestVer?.content || {})) ||
             Math.abs(nextWords - prevVerWords) >= 8;
           return {
             ...d,
-            content: json,
+            content: fullJson,
             editHistory: appendEditHistory(d, editSummary),
             versions: shouldCheckpoint
-              ? appendEditVersionIfChanged(d, json, 'Auto-saved edit')
+              ? appendEditVersionIfChanged(d, fullJson, 'Auto-saved edit')
               : d.versions,
           };
         });
@@ -662,10 +689,13 @@ export function App() {
       lastLoadedDocIdRef.current = activeDoc.id;
       suppressHistoryTrackingRef.current = true;
       try {
-        editor.commands.setContent(activeDoc.content, { emitUpdate: false });
+        editor.commands.setContent(resolveDocContentForEditor(activeDoc, 0), { emitUpdate: false });
         editor.view.dispatch(editor.state.tr.setStoredMarks(null));
       } finally {
         suppressHistoryTrackingRef.current = false;
+      }
+      if (activeDoc.docKind === 'presentation') {
+        setMeasuredPageCount(1);
       }
       undoStackRef.current = [];
       redoStackRef.current = [];
@@ -684,7 +714,7 @@ export function App() {
       }
       if (!sharedDoc) saveActiveDocId(activeDoc.id);
     }
-  }, [editor, activeDoc.id, activeDoc.content, sharedDoc]);
+  }, [editor, activeDoc.id, activeDoc.content, activeDoc.docKind, sharedDoc, resolveDocContentForEditor]);
 
   // Real-time Cross-Tab BroadcastChannel Sync
   useEffect(() => {
@@ -705,10 +735,15 @@ export function App() {
       });
 
       if (incoming.id === activeDocIdRef.current && editor) {
-        const currentJsonStr = JSON.stringify(editor.getJSON());
+        const currentJsonStr = JSON.stringify(
+          composeFullDocJson(activeDocRef.current, editor.getJSON(), activeSlideIndexRef.current)
+        );
         const incomingJsonStr = JSON.stringify(incoming.content);
         if (currentJsonStr !== incomingJsonStr) {
-          editor.commands.setContent(incoming.content, { emitUpdate: false });
+          editor.commands.setContent(
+            resolveDocContentForEditor(incoming, activeSlideIndexRef.current),
+            { emitUpdate: false }
+          );
           setEditorTick((t) => t + 1);
         }
       }
@@ -718,7 +753,7 @@ export function App() {
       channel.close();
       broadcastRef.current = null;
     };
-  }, [editor]);
+  }, [editor, composeFullDocJson, resolveDocContentForEditor]);
 
   // Hashchange listener for opening shared links
   useEffect(() => {
@@ -742,7 +777,7 @@ export function App() {
         setMode(m);
         setOpenTabIds([rec.id]);
         setActiveTabId(rec.id);
-        if (editor) editor.commands.setContent(rec.content, { emitUpdate: false });
+        if (editor) editor.commands.setContent(resolveDocContentForEditor(rec, 0), { emitUpdate: false });
       } else if (parsed.kind === 'local') {
         const target = documentsRef.current.find((d) => d.id === parsed.docId && !d.trashed);
         if (!target || target.share?.generalAccess === 'restricted') {
@@ -933,7 +968,9 @@ export function App() {
   useEffect(() => {
     if (!editor || isWelcomeActive) return;
     const isSheet = activeDoc.docKind === 'spreadsheet';
-    if (activeDoc.pageSetup.pageless || isSheet) {
+    const isPpt = activeDoc.docKind === 'presentation';
+    const noPagination = activeDoc.pageSetup.pageless || isSheet || isPpt;
+    if (noPagination) {
       setMeasuredPageCount(1);
     }
     const orientedDims = resolveOrientedDimensions(activeDoc.pageSetup);
@@ -943,10 +980,10 @@ export function App() {
 
     const rafId = window.requestAnimationFrame(() => {
       editor.commands.updatePaginationConfig({
-        enabled: !activeDoc.pageSetup.pageless && !isSheet,
+        enabled: !noPagination,
         pageHeightPx: scaledPageHeight,
-        padTopPx: effectivePadTopPx,
-        padBottomPx: effectivePadBottomPx,
+        padTopPx: isPpt ? 0 : effectivePadTopPx,
+        padBottomPx: isPpt ? 0 : effectivePadBottomPx,
         pageGapPx: 20,
       });
     });
@@ -1042,6 +1079,26 @@ export function App() {
     }
   }, [editor, mode, isWelcomeActive, updateActiveDoc]);
 
+  const loadActiveSlideIntoEditor = useCallback(
+    (slideNodes: JSONContent[]) => {
+      if (!editor) return;
+      const nextContent: JSONContent = {
+        type: 'doc',
+        content: stripPageBreaksFromNodes(slideNodes),
+      };
+      suppressHistoryTrackingRef.current = true;
+      try {
+        editor.commands.setContent(nextContent, { emitUpdate: false });
+        editor.view.dispatch(editor.state.tr.setStoredMarks(null));
+      } finally {
+        suppressHistoryTrackingRef.current = false;
+      }
+      setMeasuredPageCount(1);
+      setEditorTick((t) => t + 1);
+    },
+    [editor]
+  );
+
   // Flush pending editor edits & create session version snapshot
   const flushActiveSessionEdits = useCallback(() => {
     if (isWelcomeActive || !editor || mode !== 'editing' || sharedDoc) return;
@@ -1050,13 +1107,25 @@ export function App() {
       saveTimerRef.current = null;
     }
     const liveJson = editor.getJSON();
-    updateActiveDoc((d) => ({
-      ...d,
-      content: liveJson,
-      versions: appendEditVersionIfChanged(d, liveJson, 'Edited in session'),
-    }));
+    const slideIdx = activeSlideIndexRef.current;
+    updateActiveDoc((d) => {
+      const fullJson = composeFullDocJson(d, liveJson, slideIdx);
+      return {
+        ...d,
+        content: fullJson,
+        versions: appendEditVersionIfChanged(d, fullJson, 'Edited in session'),
+      };
+    });
     setSaveState('saved');
-  }, [isWelcomeActive, editor, mode, sharedDoc, updateActiveDoc, appendEditVersionIfChanged]);
+  }, [
+    isWelcomeActive,
+    editor,
+    mode,
+    sharedDoc,
+    updateActiveDoc,
+    appendEditVersionIfChanged,
+    composeFullDocJson,
+  ]);
 
   const resetSettingsForNewDocument = useCallback(() => {
     setZoom(100);
@@ -1223,8 +1292,13 @@ export function App() {
         return next;
       });
       lastLoadedDocIdRef.current = docId;
+      activeSlideIndexRef.current = 0;
+      setActiveSlideIndex(0);
       if (editor) {
-        editor.commands.setContent(restoredContent, { emitUpdate: false });
+        editor.commands.setContent(
+          resolveDocContentForEditor({ ...targetDoc, content: restoredContent }, 0),
+          { emitUpdate: false }
+        );
       }
       setMode('editing');
       activateTab(docId);
@@ -1383,10 +1457,11 @@ export function App() {
       resolved: false,
       replies: [],
     };
-    const json = editor.getJSON();
+    const rawJson = editor.getJSON();
+    const slideIdx = activeSlideIndexRef.current;
     updateActiveDoc((d) => ({
       ...d,
-      content: json,
+      content: composeFullDocJson(d, rawJson, slideIdx),
       comments: [newComment, ...d.comments],
     }));
     setPendingCommentRange(null);
@@ -1429,7 +1504,7 @@ export function App() {
       activeDoc.docKind === 'spreadsheet' && activeDoc.spreadsheet
         ? spreadsheetToJsonTable(activeDoc.spreadsheet)
         : editor
-        ? editor.getJSON()
+        ? composeFullDocJson(activeDoc, editor.getJSON(), activeSlideIndexRef.current)
         : activeDoc.content,
   });
 
@@ -1657,11 +1732,22 @@ export function App() {
         e.preventDefault();
         e.stopPropagation();
         setLinkDialogOpen(true);
+      } else if (
+        key === 'enter' &&
+        !e.shiftKey &&
+        !e.altKey &&
+        !isWelcomeActive &&
+        activeDocRef.current.docKind === 'presentation' &&
+        mode === 'editing'
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleAddSlideRef.current();
       } else if (key === 's' && !isWelcomeActive) {
         e.preventDefault();
         e.stopPropagation();
         if (editor && mode === 'editing') {
-          const json = editor.getJSON();
+          const json = composeFullDocJson(activeDoc, editor.getJSON(), activeSlideIndexRef.current);
           const snap = createVersionSnapshot({ ...activeDoc, content: json }, 'Manual save (Ctrl+S)');
           updateActiveDoc((d) => ({
             ...d,
@@ -2059,74 +2145,206 @@ export function App() {
     [sheetSelection, updateSpreadsheetData]
   );
 
-  const handlePptAddSlide = useCallback(() => {
-    if (!editor || mode !== 'editing') return;
-    editor.chain().focus().setPageBreak('page').run();
-    notify('Added new slide');
-  }, [editor, mode, notify]);
+  const commitCurrentSlideAndGetDeck = useCallback((): JSONContent[][] => {
+    const doc = activeDocRef.current;
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (!editor || doc.docKind !== 'presentation') {
+      return splitSlidesFromJson(doc.content);
+    }
+    const rawJson = editor.getJSON();
+    const curIdx = activeSlideIndexRef.current;
+    const fullJson = composeFullDocJson(doc, rawJson, curIdx);
+    updateActiveDoc((d) => ({ ...d, content: fullJson }));
+    return splitSlidesFromJson(fullJson);
+  }, [editor, composeFullDocJson, updateActiveDoc]);
+
+  const handleSelectSlide = useCallback(
+    (slideIdx: number) => {
+      const doc = activeDocRef.current;
+      const slides =
+        editor && mode === 'editing' && doc.docKind === 'presentation'
+          ? commitCurrentSlideAndGetDeck()
+          : splitSlidesFromJson(doc.content);
+      const clamped = Math.max(0, Math.min(slides.length - 1, slideIdx));
+      activeSlideIndexRef.current = clamped;
+      setActiveSlideIndex(clamped);
+      if (doc.docKind === 'presentation') {
+        loadActiveSlideIntoEditor(slides[clamped]);
+        if (scrollContainerRef.current) {
+          scrollContainerRef.current.scrollTop = 0;
+        }
+      }
+    },
+    [editor, mode, commitCurrentSlideAndGetDeck, loadActiveSlideIntoEditor]
+  );
+
+  const handleAddSlide = useCallback(() => {
+    if (!editor || mode !== 'editing' || activeDocRef.current.docKind !== 'presentation') return;
+    const slides = commitCurrentSlideAndGetDeck();
+    const curIdx = Math.max(0, Math.min(slides.length - 1, activeSlideIndexRef.current));
+    const insertIdx = curIdx + 1;
+    const newSlideNodes: JSONContent[] = [
+      {
+        type: 'heading',
+        attrs: { level: 1 },
+        content: [{ type: 'text', text: `Slide ${insertIdx + 1}` }],
+      },
+      {
+        type: 'paragraph',
+        content: [{ type: 'text', text: 'Klik untuk menulis materi slide...' }],
+      },
+    ];
+    const nextSlides = [...slides.slice(0, insertIdx), newSlideNodes, ...slides.slice(insertIdx)];
+    const fullDeck = joinSlidesToJson(nextSlides);
+    updateActiveDoc((d) => ({ ...d, content: fullDeck }));
+    activeSlideIndexRef.current = insertIdx;
+    setActiveSlideIndex(insertIdx);
+    loadActiveSlideIntoEditor(newSlideNodes);
+    notify(`Slide ${insertIdx + 1} ditambahkan`);
+  }, [editor, mode, commitCurrentSlideAndGetDeck, updateActiveDoc, loadActiveSlideIntoEditor, notify]);
+
+  handleAddSlideRef.current = handleAddSlide;
+
+  const handlePptAddSlide = handleAddSlide;
 
   const handlePptDuplicateSlide = useCallback(() => {
-    if (!editor || mode !== 'editing') return;
-    const json = editor.getJSON();
-    const parts = json.content || [];
-    let lastBreak = -1;
-    parts.forEach((n, i) => {
-      if (n.type === 'pageBreak') lastBreak = i;
-    });
-    const lastSlideNodes = structuredClone(parts.slice(lastBreak + 1));
-    editor.chain().focus('end').insertContent([{ type: 'pageBreak' }, ...lastSlideNodes]).run();
-    notify('Duplicated slide');
-  }, [editor, mode, notify]);
+    if (!editor || mode !== 'editing' || activeDocRef.current.docKind !== 'presentation') return;
+    const slides = commitCurrentSlideAndGetDeck();
+    const curIdx = Math.max(0, Math.min(slides.length - 1, activeSlideIndexRef.current));
+    const clonedNodes = structuredClone(stripPageBreaksFromNodes(slides[curIdx]));
+    const insertIdx = curIdx + 1;
+    const nextSlides = [...slides.slice(0, insertIdx), clonedNodes, ...slides.slice(insertIdx)];
+    const fullDeck = joinSlidesToJson(nextSlides);
+    updateActiveDoc((d) => ({ ...d, content: fullDeck }));
+    activeSlideIndexRef.current = insertIdx;
+    setActiveSlideIndex(insertIdx);
+    loadActiveSlideIntoEditor(clonedNodes);
+    notify(`Slide ${curIdx + 1} diduplikasi`);
+  }, [editor, mode, commitCurrentSlideAndGetDeck, updateActiveDoc, loadActiveSlideIntoEditor, notify]);
+
+  const handleMoveSlide = useCallback(
+    (fromIdx: number, toIdx: number) => {
+      if (mode !== 'editing' || activeDocRef.current.docKind !== 'presentation') return;
+      const slides = commitCurrentSlideAndGetDeck();
+      if (
+        fromIdx < 0 ||
+        toIdx < 0 ||
+        fromIdx >= slides.length ||
+        toIdx >= slides.length ||
+        fromIdx === toIdx
+      ) {
+        return;
+      }
+      const reordered = [...slides];
+      const [moved] = reordered.splice(fromIdx, 1);
+      reordered.splice(toIdx, 0, moved);
+
+      const cur = activeSlideIndexRef.current;
+      let nextActive = cur;
+      if (cur === fromIdx) {
+        nextActive = toIdx;
+      } else if (fromIdx < cur && toIdx >= cur) {
+        nextActive = cur - 1;
+      } else if (fromIdx > cur && toIdx <= cur) {
+        nextActive = cur + 1;
+      }
+
+      const fullDeck = joinSlidesToJson(reordered);
+      updateActiveDoc((d) => ({ ...d, content: fullDeck }));
+      activeSlideIndexRef.current = nextActive;
+      setActiveSlideIndex(nextActive);
+      loadActiveSlideIntoEditor(reordered[nextActive]);
+      notify(`Slide digeser ke posisi ${toIdx + 1}`);
+    },
+    [mode, commitCurrentSlideAndGetDeck, updateActiveDoc, loadActiveSlideIntoEditor, notify]
+  );
+
+  const handleDeleteSlide = useCallback(
+    (targetIdx: number) => {
+      if (mode !== 'editing' || activeDocRef.current.docKind !== 'presentation') return;
+      const slides = commitCurrentSlideAndGetDeck();
+      if (targetIdx < 0 || targetIdx >= slides.length) return;
+
+      if (slides.length <= 1) {
+        const blankSlide: JSONContent[] = [
+          { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Slide 1' }] },
+          { type: 'paragraph', content: [{ type: 'text', text: 'Klik untuk menulis materi slide...' }] },
+        ];
+        const fullDeck = joinSlidesToJson([blankSlide]);
+        updateActiveDoc((d) => ({ ...d, content: fullDeck }));
+        activeSlideIndexRef.current = 0;
+        setActiveSlideIndex(0);
+        loadActiveSlideIntoEditor(blankSlide);
+        notify('Isi slide direset (minimal 1 slide)');
+        return;
+      }
+
+      const remaining = slides.filter((_, idx) => idx !== targetIdx);
+      const cur = activeSlideIndexRef.current;
+      const nextActive = targetIdx < cur ? cur - 1 : Math.min(cur, remaining.length - 1);
+      const fullDeck = joinSlidesToJson(remaining);
+      updateActiveDoc((d) => ({ ...d, content: fullDeck }));
+      activeSlideIndexRef.current = nextActive;
+      setActiveSlideIndex(nextActive);
+      loadActiveSlideIntoEditor(remaining[nextActive]);
+      notify(`Slide ${targetIdx + 1} dihapus`);
+    },
+    [mode, commitCurrentSlideAndGetDeck, updateActiveDoc, loadActiveSlideIntoEditor, notify]
+  );
 
   const handlePptApplyLayout = useCallback(
     (layout: 'blank' | 'title' | 'title-bullets' | 'two-card') => {
       if (!editor || mode !== 'editing') return;
+      const layoutNodes: JSONContent[] =
+        layout === 'blank'
+          ? [{ type: 'paragraph' }]
+          : layout === 'title'
+            ? [
+                { type: 'heading', attrs: { level: 1, textAlign: 'center' }, content: [{ type: 'text', text: 'Judul Presentasi' }] },
+                { type: 'paragraph', attrs: { textAlign: 'center' }, content: [{ type: 'text', text: 'Subjudul atau nama pembicara' }] },
+              ]
+            : layout === 'title-bullets'
+              ? [
+                  { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Poin Pembahasan' }] },
+                  {
+                    type: 'bulletList',
+                    content: [
+                      { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Poin utama pertama' }] }] },
+                      { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Poin utama kedua' }] }] },
+                    ],
+                  },
+                ]
+              : [
+                  { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Sorotan Utama' }] },
+                  {
+                    type: 'callout',
+                    attrs: { variant: 'info' },
+                    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Ringkasan atau metrik penting di sini.' }] }],
+                  },
+                ];
+
       if (layout === 'blank') {
-        editor.chain().focus('end').insertContent([{ type: 'paragraph' }]).run();
+        loadActiveSlideIntoEditor(layoutNodes);
+        commitCurrentSlideAndGetDeck();
         return;
       }
-      if (layout === 'title') {
-        editor
-          .chain()
-          .focus('end')
-          .insertContent([
-            { type: 'heading', attrs: { level: 1, textAlign: 'center' }, content: [{ type: 'text', text: 'Judul Presentasi' }] },
-            { type: 'paragraph', attrs: { textAlign: 'center' }, content: [{ type: 'text', text: 'Subjudul atau nama pembicara' }] },
-          ])
-          .run();
-        return;
+
+      const plainTxt = editor.getText().trim();
+      const isStarterSlide =
+        !plainTxt ||
+        /^Slide\s+\d+\s*(Klik untuk menulis materi slide\.\.\.)?$/.test(plainTxt.replace(/\s+/g, ' ').trim());
+
+      if (isStarterSlide) {
+        loadActiveSlideIntoEditor(layoutNodes);
+      } else {
+        editor.chain().focus('end').insertContent(layoutNodes).run();
       }
-      if (layout === 'title-bullets') {
-        editor
-          .chain()
-          .focus('end')
-          .insertContent([
-            { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Poin Pembahasan' }] },
-            {
-              type: 'bulletList',
-              content: [
-                { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Poin utama pertama' }] }] },
-                { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Poin utama kedua' }] }] },
-              ],
-            },
-          ])
-          .run();
-        return;
-      }
-      editor
-        .chain()
-        .focus('end')
-        .insertContent([
-          { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Sorotan Utama' }] },
-          {
-            type: 'callout',
-            attrs: { variant: 'info' },
-            content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Ringkasan atau metrik penting di sini.' }] }],
-          },
-        ])
-        .run();
+      commitCurrentSlideAndGetDeck();
     },
-    [editor, mode]
+    [editor, mode, loadActiveSlideIntoEditor, commitCurrentSlideAndGetDeck]
   );
 
   const handleTransformCase = useCallback(
@@ -2200,7 +2418,7 @@ export function App() {
     },
     onSaveSnapshot: () => {
       if (!editor || mode !== 'editing' || isWelcomeActive) return;
-      const json = editor.getJSON();
+      const json = composeFullDocJson(activeDoc, editor.getJSON(), activeSlideIndexRef.current);
       const snap = createVersionSnapshot({ ...activeDoc, content: json }, 'Manual checkpoint');
       updateActiveDoc((d) => ({
         ...d,
@@ -2418,7 +2636,8 @@ export function App() {
       { id: 'dl-txt', label: 'Download Plain Text (.txt)', category: 'Download', keywords: 'txt text export', disabled: !canDownload || isWelcomeActive || !isDocOrSpec, run: headerActions.onDownloadText },
       { id: 'import', label: 'Open / Import Document (.docx, .md, .html, .txt)', category: 'File', keywords: 'upload open import word docx', run: headerActions.onImportFile },
       { id: 'new-doc', label: 'New Blank Document', category: 'File', keywords: 'create new document', shortcut: 'Ctrl+Alt+N', run: headerActions.onNewBlank },
-      { id: 'kop-builder', label: 'Templates: Buat Kop Surat (Upload Logo)', category: 'Templates', keywords: 'kop surat letterhead logo upload', run: () => setBuilderModalMode('kop') },
+      { id: 'kop-builder', label: 'Templates: Buat Kop Surat (Bagian Atas)', category: 'Templates', keywords: 'kop surat letterhead logo upload', run: () => setBuilderModalMode('kop') },
+      { id: 'surat-builder', label: 'Templates: Buat Surat Resmi 1 Lembar (Kop s.d. Tanda Tangan)', category: 'Templates', keywords: 'surat lengkap full 1 lembar kop tanda tangan', run: () => setBuilderModalMode('surat') },
       { id: 'sig-builder', label: 'Templates: Buat Tanda Tangan (Upload / Coret-coret)', category: 'Templates', keywords: 'tanda tangan signature draw upload', run: () => setBuilderModalMode('signature') },
       { id: 'make-copy', label: 'Make a Copy', category: 'File', keywords: 'duplicate copy', disabled: !canDownload || isWelcomeActive, run: headerActions.onMakeCopy },
       { id: 'print', label: 'Print Document', category: 'File', keywords: 'print pdf', disabled: !canDownload || isWelcomeActive, run: headerActions.onPrint },
@@ -2440,7 +2659,7 @@ export function App() {
       { id: 'insert-image', label: 'Insert Image', category: 'Insert', keywords: 'image photo picture upload', disabled: !isEdit || isSheet, run: headerActions.onOpenImageDialog },
       { id: 'insert-link', label: 'Insert / Edit Link', category: 'Insert', keywords: 'hyperlink url', shortcut: 'Ctrl+K', disabled: !isEdit || isSheet, run: headerActions.onOpenLinkDialog },
       { id: 'insert-callout', label: 'Insert Callout Box (Info)', category: 'Insert', keywords: 'callout box highlight note', disabled: !isEdit || isSheet, run: () => headerActions.onInsertCallout('info') },
-      { id: 'insert-pagebreak', label: isPpt ? 'Slide Baru' : 'Batas halaman', category: 'Insert', keywords: 'page break batas halaman new page slide', shortcut: 'Ctrl+Enter', disabled: !isEdit || isSheet, run: () => editor?.chain().focus().setPageBreak('page').run() },
+      { id: 'insert-pagebreak', label: isPpt ? 'Slide Baru' : 'Batas halaman', category: 'Insert', keywords: 'page break batas halaman new page slide', shortcut: 'Ctrl+Enter', disabled: !isEdit || isSheet, run: () => (isPpt ? handleAddSlideRef.current() : editor?.chain().focus().setPageBreak('page').run()) },
       { id: 'insert-hr', label: 'Insert Horizontal Divider Line', category: 'Insert', keywords: 'divider line hr', disabled: !isEdit || isSheet, run: () => editor?.chain().focus().setHorizontalRule().run() },
       { id: 'insert-toc', label: 'Insert Table of Contents', category: 'Insert', keywords: 'toc headings outline', disabled: !isEdit || isSheet || isPpt, run: headerActions.onInsertToc },
       { id: 'insert-date', label: 'Insert Today’s Date', category: 'Insert', keywords: 'date today', disabled: !isEdit || isSheet, run: headerActions.onInsertDateChip },
@@ -2512,9 +2731,17 @@ export function App() {
     return { cursorContext: ctx, selectionWords: selWords };
   }, [editor, editorTick]);
 
+  const liveFullDocContent = useMemo(
+    () =>
+      editor
+        ? composeFullDocJson(activeDoc, editor.getJSON(), activeSlideIndex)
+        : activeDoc.content,
+    [editor, editorTick, activeDoc, activeSlideIndex, composeFullDocJson]
+  );
+
   const stats = useMemo(
-    () => computeDocumentStats(editor ? editor.getJSON() : activeDoc.content, measuredPageCount),
-    [editor, editorTick, activeDoc.content, measuredPageCount]
+    () => computeDocumentStats(liveFullDocContent, measuredPageCount),
+    [liveFullDocContent, measuredPageCount]
   );
 
   // Restricted Link Access Gate
@@ -2568,73 +2795,13 @@ export function App() {
   const padLeft = isSpreadsheet ? 0 : Math.round(activeDoc.pageSetup.margins.left * 96 * scale);
   const printWIn = oriented.widthIn;
   const printHIn = oriented.heightIn;
-  const activeSlideCount = isPresentation ? splitSlidesFromJson(activeDoc.content).length : undefined;
-
-  const handleSelectSlide = (slideIdx: number) => {
-    setActiveSlideIndex(slideIdx);
-    const card = scrollContainerRef.current?.querySelector(
-      `.page-sheet-card[data-page-number="${slideIdx + 1}"]`
-    );
-    card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    if (!editor) return;
-    let targetPos = 1;
-    if (slideIdx > 0) {
-      let seenBreaks = 0;
-      editor.state.doc.descendants((node, pos) => {
-        if (seenBreaks >= slideIdx) return false;
-        if (node.type.name === 'pageBreak') {
-          seenBreaks += 1;
-          if (seenBreaks === slideIdx) {
-            targetPos = pos + node.nodeSize;
-            return false;
-          }
-        }
-        return true;
-      });
-    }
-    try {
-      const clamped = Math.min(editor.state.doc.content.size, Math.max(1, targetPos + 1));
-      editor.chain().focus().setTextSelection(clamped).run();
-    } catch {
-      // Ignore selection bounds edge cases
-    }
-  };
+  const activeSlideCount = isPresentation ? splitSlidesFromJson(liveFullDocContent).length : undefined;
 
   const handleSelectPage = (pageNum: number) => {
     const card = scrollContainerRef.current?.querySelector(
       `.page-sheet-card[data-page-number="${pageNum}"]`
     );
     card?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const handleAddSlide = () => {
-    if (!editor || mode !== 'editing') return;
-    const nextNum = splitSlidesFromJson(editor.getJSON()).length + 1;
-    editor
-      .chain()
-      .focus('end')
-      .insertContent([
-        { type: 'pageBreak' },
-        {
-          type: 'heading',
-          attrs: { level: 1 },
-          content: [{ type: 'text', text: `Slide ${nextNum}` }],
-        },
-        {
-          type: 'paragraph',
-          content: [{ type: 'text', text: 'Klik untuk menulis materi slide...' }],
-        },
-      ])
-      .run();
-    const updatedJson = editor.getJSON();
-    updateActiveDoc((d) => ({ ...d, content: updatedJson }));
-    setActiveSlideIndex(nextNum - 1);
-    window.requestAnimationFrame(() => {
-      const card = scrollContainerRef.current?.querySelector(
-        `.page-sheet-card[data-page-number="${nextNum}"]`
-      );
-      card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
   };
 
   const handleOpenGenerateAi = () => {
@@ -2650,7 +2817,7 @@ export function App() {
           category: 'Work',
           docKind: 'presentation',
           title: activeDoc.title || 'Presentasi Baru',
-          content: activeDoc.content,
+          content: liveFullDocContent,
           pageSetup: activeDoc.pageSetup,
           headerFooter: activeDoc.headerFooter,
         }
@@ -3347,6 +3514,7 @@ export function App() {
               onInsertToc={headerActions.onInsertToc}
               onPickTemplate={handlePickTemplate}
               onOpenKopBuilder={() => setBuilderModalMode('kop')}
+              onOpenSuratBuilder={() => setBuilderModalMode('surat')}
               onOpenSignatureBuilder={() => setBuilderModalMode('signature')}
               onSelectDoc={handleSelectDoc}
               onOpenSearchMatch={handleOpenSearchMatch}
@@ -3409,7 +3577,7 @@ export function App() {
               onNewBlank={() => createFromTemplate(BLANK_DOCUMENT_TEMPLATE)}
               onRenameDoc={(title) => {
                 if (mode !== 'editing') return;
-                const liveJson = editor ? editor.getJSON() : activeDoc.content;
+                const liveJson = liveFullDocContent;
                 const words = computeDocumentStats(liveJson).words;
                 updateActiveDoc((d) => ({
                   ...d,
@@ -3727,7 +3895,7 @@ export function App() {
                   ) : (
                     <div
                       className={`print-block-reset mx-auto flex min-w-max justify-center px-4 ${
-                        isPresentation && measuredPageCount <= 1
+                        isPresentation
                           ? 'min-h-full items-center py-3'
                           : 'pt-4 pb-10'
                       }`}
@@ -3737,10 +3905,14 @@ export function App() {
                         data-doc-kind={activeDoc.docKind || 'document'}
                         style={{
                           width: `${paperWidthPx}px`,
-                          minHeight: `${
-                            measuredPageCount * paperMinHeightPx +
-                            Math.max(0, measuredPageCount - 1) * 20
-                          }px`,
+                          ...(isPresentation
+                            ? { height: `${paperMinHeightPx}px`, overflowY: 'auto' as const }
+                            : {
+                                minHeight: `${
+                                  measuredPageCount * paperMinHeightPx +
+                                  Math.max(0, measuredPageCount - 1) * 20
+                                }px`,
+                              }),
                           paddingTop: `${padTop}px`,
                           paddingRight: `${padRight}px`,
                           paddingBottom: `${padBottom}px`,
@@ -3751,7 +3923,7 @@ export function App() {
                       >
                         {/* Physical Separated Paper Sheets (sharp square edges, zero shadow) */}
                         <div className="no-print pointer-events-none absolute inset-x-0 top-0 z-0">
-                          {Array.from({ length: Math.max(1, measuredPageCount) }, (_, idx) => {
+                          {Array.from({ length: isPresentation ? 1 : Math.max(1, measuredPageCount) }, (_, idx) => {
                             const topPx = idx * (paperMinHeightPx + 20);
                             return (
                               <div
@@ -3768,38 +3940,40 @@ export function App() {
                           })}
                         </div>
 
-                        {/* Interactive Direct-on-Paper Header & Footer Margin Zones (Google Docs Style) */}
-                        <div className="pointer-events-none absolute inset-x-0 top-0 z-25">
-                          {Array.from({ length: Math.max(1, measuredPageCount) }, (_, idx) => {
-                            const topPx = idx * (paperMinHeightPx + 20);
-                            const headerBand = renderEditableBand('header', idx + 1);
-                            const footerBand = renderEditableBand('footer', idx + 1);
-                            return (
-                              <div
-                                key={idx}
-                                style={{
-                                  top: `${topPx}px`,
-                                  height: `${paperMinHeightPx}px`,
-                                }}
-                                className="absolute left-0 w-full"
-                              >
-                                {headerBand && (
-                                  <div style={{ left: 0, right: 0, top: 0 }} className="absolute">
-                                    {headerBand}
-                                  </div>
-                                )}
+                        {/* Interactive Direct-on-Paper Header & Footer Margin Zones (Document only, never Slides) */}
+                        {!isPresentation && (
+                          <div className="pointer-events-none absolute inset-x-0 top-0 z-25">
+                            {Array.from({ length: Math.max(1, measuredPageCount) }, (_, idx) => {
+                              const topPx = idx * (paperMinHeightPx + 20);
+                              const headerBand = renderEditableBand('header', idx + 1);
+                              const footerBand = renderEditableBand('footer', idx + 1);
+                              return (
+                                <div
+                                  key={idx}
+                                  style={{
+                                    top: `${topPx}px`,
+                                    height: `${paperMinHeightPx}px`,
+                                  }}
+                                  className="absolute left-0 w-full"
+                                >
+                                  {headerBand && (
+                                    <div style={{ left: 0, right: 0, top: 0 }} className="absolute">
+                                      {headerBand}
+                                    </div>
+                                  )}
 
-                                {footerBand && (
-                                  <div style={{ left: 0, right: 0, bottom: 0 }} className="absolute">
-                                    {footerBand}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
+                                  {footerBand && (
+                                    <div style={{ left: 0, right: 0, bottom: 0 }} className="absolute">
+                                      {footerBand}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
 
-                        {/* Single Unified ProseMirror Document Surface across separated pages */}
+                        {/* Single Unified ProseMirror Document Surface (active slide only for Presentations) */}
                         <div
                           data-columns={isPresentation ? 1 : activeDoc.pageSetup.columns || 1}
                           onMouseDown={() => {
@@ -3838,7 +4012,7 @@ export function App() {
                 stats={stats}
                 isWelcomeActive={isWelcomeActive}
                 docKind={activeDoc.docKind}
-                content={editor && isPresentation ? editor.getJSON() : activeDoc.content}
+                content={liveFullDocContent}
                 aspectRatio={activeDoc.presentationMeta?.aspectRatio || '16:9'}
                 pageColor={activeDoc.pageSetup.pageColor}
                 activeSlideIndex={activeSlideIndex}
@@ -3848,6 +4022,8 @@ export function App() {
                 onSelectPage={handleSelectPage}
                 onSelectHeading={handleJumpToPos}
                 onAddSlide={handleAddSlide}
+                onMoveSlide={handleMoveSlide}
+                onDeleteSlide={handleDeleteSlide}
                 onOpenGenerateAi={handleOpenGenerateAi}
               />
             </>
@@ -3920,7 +4096,9 @@ export function App() {
                 if (editor) {
                   editor.commands.unsetComment(commentId);
                 }
-                const json = editor ? editor.getJSON() : activeDoc.content;
+                const json = editor
+                  ? composeFullDocJson(activeDoc, editor.getJSON(), activeSlideIndexRef.current)
+                  : activeDoc.content;
                 updateActiveDoc((d) => ({
                   ...d,
                   content: json,
@@ -4134,7 +4312,13 @@ export function App() {
               title: generated.title || d.title,
               content: generated.content,
             }));
-            editor?.commands.setContent(generated.content);
+            if (activeDoc.docKind === 'presentation') {
+              activeSlideIndexRef.current = 0;
+              setActiveSlideIndex(0);
+              loadActiveSlideIntoEditor(splitSlidesFromJson(generated.content)[0]);
+            } else {
+              editor?.commands.setContent(generated.content);
+            }
             setPendingAiReplaceCurrent(false);
             notify(
               activeDoc.docKind === 'presentation'
@@ -4152,7 +4336,7 @@ export function App() {
         mode={builderModalMode}
         targetDocTitle={openedWordTargetDoc?.title}
         onClose={() => setBuilderModalMode(null)}
-        onApplyNodes={(nodes, prependToTop) => {
+        onApplyNodes={(nodes, placement) => {
           const isNodeDocBlank = (content: JSONContent | undefined): boolean => {
             const arr = Array.isArray(content?.content) ? content.content : [];
             if (arr.length === 0) return true;
@@ -4160,6 +4344,13 @@ export function App() {
             const only = arr[0];
             return only?.type === 'paragraph' && (!only.content || only.content.length === 0);
           };
+
+          const actionLabel =
+            placement === 'replace'
+              ? 'Surat 1 lembar'
+              : placement === 'top'
+                ? 'Kop surat'
+                : 'Tanda tangan';
 
           if (openedWordTargetDoc) {
             if (!sharedAccessLock && mode !== 'editing') {
@@ -4174,7 +4365,9 @@ export function App() {
 
             if (isCurrentlyVisible && editor) {
               const blankDoc = isNodeDocBlank(editor.getJSON());
-              if (prependToTop) {
+              if (placement === 'replace') {
+                editor.commands.setContent({ type: 'doc', content: nodes }, { emitUpdate: false });
+              } else if (placement === 'top') {
                 if (blankDoc) {
                   editor.commands.setContent(
                     { type: 'doc', content: [...nodes, { type: 'paragraph' }] },
@@ -4190,11 +4383,7 @@ export function App() {
               }
               const updatedJson = editor.getJSON();
               updateActiveDoc((d) => ({ ...d, content: updatedJson }));
-              notify(
-                prependToTop
-                  ? `Kop surat disisipkan ke "${openedWordTargetDoc.title}"`
-                  : `Tanda tangan disisipkan ke "${openedWordTargetDoc.title}"`
-              );
+              notify(`${actionLabel} disisipkan ke "${openedWordTargetDoc.title}"`);
               return;
             }
 
@@ -4202,13 +4391,14 @@ export function App() {
               ? openedWordTargetDoc.content.content
               : [];
             const blankTarget = isNodeDocBlank(openedWordTargetDoc.content);
-            const mergedContent = blankTarget
-              ? prependToTop
-                ? [...nodes, { type: 'paragraph' }]
-                : nodes
-              : prependToTop
-                ? [...nodes, ...existingNodes]
-                : [...existingNodes, ...nodes];
+            const mergedContent =
+              placement === 'replace' || blankTarget
+                ? placement === 'top'
+                  ? [...nodes, { type: 'paragraph' }]
+                  : nodes
+                : placement === 'top'
+                  ? [...nodes, ...existingNodes]
+                  : [...existingNodes, ...nodes];
             const nextContent: JSONContent = { type: 'doc', content: mergedContent };
 
             if (openedWordTargetDoc.id === activeDoc.id && editor) {
@@ -4232,25 +4422,26 @@ export function App() {
               });
             }
             activateTab(openedWordTargetDoc.id);
-            notify(
-              prependToTop
-                ? `Kop surat disisipkan ke "${openedWordTargetDoc.title}"`
-                : `Tanda tangan disisipkan ke "${openedWordTargetDoc.title}"`
-            );
+            notify(`${actionLabel} disisipkan ke "${openedWordTargetDoc.title}"`);
             return;
           }
 
-          const fallbackTitle = prependToTop ? 'Surat Resmi' : 'Dokumen Bertanda Tangan';
+          const fallbackTitle =
+            placement === 'replace' || placement === 'top' ? 'Surat Resmi' : 'Dokumen Bertanda Tangan';
+          const fallbackContent: JSONContent = {
+            type: 'doc',
+            content: placement === 'top' ? [...nodes, { type: 'paragraph' }] : nodes,
+          };
           createFromTemplate(
             {
               ...BLANK_DOCUMENT_TEMPLATE,
               title: fallbackTitle,
               name: fallbackTitle,
-              content: { type: 'doc', content: prependToTop ? [...nodes, { type: 'paragraph' }] : nodes },
+              content: fallbackContent,
             },
             {
               title: fallbackTitle,
-              content: { type: 'doc', content: prependToTop ? [...nodes, { type: 'paragraph' }] : nodes },
+              content: fallbackContent,
             }
           );
           notify(`Dokumen "${fallbackTitle}" berhasil dibuat`);
@@ -4358,7 +4549,7 @@ export function App() {
       <PresentationSlideshowModal
         isOpen={slideshowOpen}
         title={activeDoc.title}
-        content={editor ? editor.getJSON() : activeDoc.content}
+        content={liveFullDocContent}
         pageColor={activeDoc.pageSetup.pageColor || '#FFFFFF'}
         aspectRatio={activeDoc.presentationMeta?.aspectRatio || '16:9'}
         transition={activeDoc.presentationMeta?.transition || 'fade'}

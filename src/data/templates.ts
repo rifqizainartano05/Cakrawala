@@ -428,31 +428,68 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
   },
   {
     id: 'surat',
-    name: 'Surat',
-    description: 'Format surat resmi atau lamaran kerja lengkap dengan kop, perihal, dan tanda tangan.',
+    name: 'Surat Resmi (1 Lembar)',
+    description: 'Format surat resmi 1 lembar penuh dari kop surat tebal, perihal, hingga kolom tanda tangan.',
     category: 'General',
     docKind: 'document',
     title: 'Surat Resmi',
-    pageSetup: { marginPreset: 'normal', margins: { top: 1, right: 1, bottom: 1, left: 1 } },
+    pageSetup: { marginPreset: 'normal', margins: { top: 0.7, right: 0.85, bottom: 0.7, left: 0.85 } },
     content: {
       type: 'doc',
       content: [
-        { type: 'paragraph', attrs: { textAlign: 'right' }, content: [{ type: 'text', text: 'Jakarta, 30 November 2026' }] },
-        { type: 'paragraph', content: [{ type: 'text', text: 'Nomor   : 014/SR/XI/2026' }] },
-        { type: 'paragraph', content: [{ type: 'text', text: 'Perihal : Permohonan Kerja Sama / Undangan Resmi' }] },
-        { type: 'paragraph', content: [{ type: 'text', text: 'Kepada Yth. Bapak/Ibu Pimpinan\nDi Tempat' }] },
-        { type: 'paragraph', content: [{ type: 'text', text: 'Dengan hormat,' }] },
         {
           type: 'paragraph',
+          attrs: { textAlign: 'center', spaceAfter: '2pt' },
           content: [
             {
               type: 'text',
-              text: 'Melalui surat ini, kami bermaksud menyampaikan permohonan koordinasi terkait agenda pelaksanaan program kerja triwulan mendatang agar dapat berjalan lancar sesuai target bersama.',
+              marks: [{ type: 'bold' }, { type: 'textStyle', attrs: { fontSize: '15pt', color: '#0F172A' } }],
+              text: 'PT CAKRAWALA TEKNOLOGI NUSANTARA',
             },
           ],
         },
         {
           type: 'paragraph',
+          attrs: { textAlign: 'center', spaceAfter: '2pt' },
+          content: [
+            {
+              type: 'text',
+              marks: [{ type: 'bold' }, { type: 'textStyle', attrs: { fontSize: '11pt', color: '#1E293B' } }],
+              text: 'Divisi Administrasi & Tata Naskah Resmi',
+            },
+          ],
+        },
+        {
+          type: 'paragraph',
+          attrs: { textAlign: 'center', spaceAfter: '4pt' },
+          content: [
+            {
+              type: 'text',
+              marks: [{ type: 'textStyle', attrs: { fontSize: '9.5pt', color: '#475569' } }],
+              text: 'Jl. Jend. Sudirman Kav. 52–53, Jakarta Selatan 12190 · Telp. (021) 555-0192 · surat@cakrawala.id',
+            },
+          ],
+        },
+        { type: 'horizontalRule', attrs: { variant: 'kop' } },
+        { type: 'paragraph', attrs: { textAlign: 'right', spaceAfter: '6pt' }, content: [{ type: 'text', text: 'Jakarta, 30 November 2026' }] },
+        { type: 'paragraph', attrs: { spaceAfter: '2pt' }, content: [{ type: 'text', text: 'Nomor   : 014/SR/XI/2026' }] },
+        { type: 'paragraph', attrs: { spaceAfter: '2pt' }, content: [{ type: 'text', text: 'Lampiran: 1 (Satu) Berkas' }] },
+        { type: 'paragraph', attrs: { spaceAfter: '10pt' }, content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Perihal : Permohonan Kerja Sama / Undangan Resmi' }] },
+        { type: 'paragraph', attrs: { spaceAfter: '8pt' }, content: [{ type: 'text', text: 'Kepada Yth.\nBapak/Ibu Pimpinan\nDi Tempat' }] },
+        { type: 'paragraph', attrs: { spaceAfter: '6pt' }, content: [{ type: 'text', text: 'Dengan hormat,' }] },
+        {
+          type: 'paragraph',
+          attrs: { spaceAfter: '6pt' },
+          content: [
+            {
+              type: 'text',
+              text: 'Melalui surat ini, kami bermaksud menyampaikan permohonan koordinasi dan kerja sama terkait agenda pelaksanaan program kerja triwulan mendatang agar dapat berjalan lancar sesuai target bersama.',
+            },
+          ],
+        },
+        {
+          type: 'paragraph',
+          attrs: { spaceAfter: '14pt' },
           content: [
             {
               type: 'text',
@@ -460,7 +497,28 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
             },
           ],
         },
-        { type: 'paragraph', attrs: { textAlign: 'right' }, content: [{ type: 'text', text: 'Hormat kami,\n\n\n( Nama Lengkap & Jabatan )' }] },
+        {
+          type: 'table',
+          attrs: { borderless: true },
+          content: [
+            {
+              type: 'tableRow',
+              content: [
+                { type: 'tableCell', attrs: { colwidth: [310] }, content: [{ type: 'paragraph' }] },
+                {
+                  type: 'tableCell',
+                  attrs: { colwidth: [210] },
+                  content: [
+                    { type: 'paragraph', attrs: { spaceAfter: '2pt' }, content: [{ type: 'text', text: 'Hormat kami,' }] },
+                    { type: 'paragraph', attrs: { spaceAfter: '28pt' }, content: [{ type: 'text', text: 'Direktur Utama' }] },
+                    { type: 'paragraph', attrs: { spaceAfter: '1pt' }, content: [{ type: 'text', marks: [{ type: 'bold' }, { type: 'underline' }], text: 'Dr. Raka Mahendra, M.Kom.' }] },
+                    { type: 'paragraph', attrs: { spaceAfter: '0pt' }, content: [{ type: 'text', marks: [{ type: 'textStyle', attrs: { fontSize: '9.5pt', color: '#475569' } }], text: 'NIP. 19880412 201503 1 004' }] },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
       ],
     },
   },

@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { JSONContent } from '@tiptap/core';
-import { Check, Eraser, ImagePlus, PenTool, Stamp, Upload, X } from 'lucide-react';
+import { Check, Eraser, FileText, ImagePlus, PenTool, Stamp, Upload, X } from 'lucide-react';
 
-export type TemplateBuilderMode = 'kop' | 'signature' | null;
+export type TemplateBuilderMode = 'kop' | 'surat' | 'signature' | null;
 
 interface KopSuratSignatureModalProps {
   mode: TemplateBuilderMode;
   targetDocTitle?: string;
   onClose: () => void;
-  onApplyNodes: (nodes: JSONContent[], prependToTop?: boolean) => void;
+  onApplyNodes: (nodes: JSONContent[], placement: 'top' | 'cursor' | 'replace') => void;
 }
 
 const ID_MONTHS = [
@@ -116,9 +116,16 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
   const [orgContact, setOrgContact] = useState('Email: surat@cakrawala.id · Laman: www.cakrawala.id');
   const [kopLayout, setKopLayout] = useState<'left' | 'center' | 'both'>('left');
   const [kopLogoDataUrl, setKopLogoDataUrl] = useState<string>('');
-  const [kopIncludeLetterHeader, setKopIncludeLetterHeader] = useState(true);
   const [letterNumber, setLetterNumber] = useState('001/SK/CKW/XI/2026');
-  const [letterSubject, setLetterSubject] = useState('Pemberitahuan Resmi');
+  const [letterAttachment, setLetterAttachment] = useState('1 (Satu) Berkas');
+  const [letterSubject, setLetterSubject] = useState('Pemberitahuan & Koordinasi Resmi');
+  const [letterRecipient, setLetterRecipient] = useState('Bapak/Ibu Pimpinan Instansi Mitra\nDi Tempat');
+  const [letterBody1, setLetterBody1] = useState(
+    'Melalui surat ini, kami bermaksud menyampaikan pemberitahuan sekaligus permohonan koordinasi terkait pelaksanaan program kerja dan layanan operasional pada bulan berjalan agar setiap tahapan dapat berjalan sesuai rencana yang telah ditetapkan.'
+  );
+  const [letterBody2, setLetterBody2] = useState(
+    'Besar harapan kami Bapak/Ibu dapat menindaklanjuti informasi ini sesuai jadwal yang tertera. Atas perhatian, dukungan, dan kerja sama yang baik, kami ucapkan terima kasih.'
+  );
 
   // Signature states
   const [sigMethod, setSigMethod] = useState<'draw' | 'upload'>('draw');
@@ -138,7 +145,7 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
 
   useEffect(() => {
     if (!mode) return;
-    if (mode === 'signature') {
+    if (mode === 'signature' || mode === 'surat') {
       setHasStrokes(false);
       window.requestAnimationFrame(() => {
         const cvs = canvasRef.current;
@@ -232,7 +239,7 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
     setHasStrokes(false);
   };
 
-  const buildKopNodes = (includeBodyStarter: boolean): JSONContent[] => {
+  const buildKopHeaderOnlyNodes = (): JSONContent[] => {
     const nodes: JSONContent[] = [];
     const textCellParagraphs: JSONContent[] = [
       {
@@ -372,82 +379,10 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
     }
 
     nodes.push({ type: 'horizontalRule', attrs: { variant: 'kop' } });
-
-    if (kopIncludeLetterHeader) {
-      nodes.push({
-        type: 'paragraph',
-        attrs: { textAlign: 'right', spaceAfter: '6pt' },
-        content: [{ type: 'text', text: `Jakarta, ${todayIndonesianDate()}` }],
-      });
-      nodes.push({
-        type: 'table',
-        attrs: { borderless: true },
-        content: [
-          {
-            type: 'tableRow',
-            content: [
-              {
-                type: 'tableCell',
-                attrs: { colwidth: [85] },
-                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Nomor' }] }],
-              },
-              {
-                type: 'tableCell',
-                attrs: { colwidth: [435] },
-                content: [{ type: 'paragraph', content: [{ type: 'text', text: `: ${letterNumber}` }] }],
-              },
-            ],
-          },
-          {
-            type: 'tableRow',
-            content: [
-              {
-                type: 'tableCell',
-                attrs: { colwidth: [85] },
-                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Perihal' }] }],
-              },
-              {
-                type: 'tableCell',
-                attrs: { colwidth: [435] },
-                content: [
-                  {
-                    type: 'paragraph',
-                    content: [{ type: 'text', marks: [{ type: 'bold' }], text: `: ${letterSubject}` }],
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      });
-    }
-
-    if (includeBodyStarter) {
-      nodes.push(
-        {
-          type: 'paragraph',
-          content: [{ type: 'text', text: 'Yth. Bapak/Ibu Penerima Surat,' }],
-        },
-        {
-          type: 'paragraph',
-          content: [{ type: 'text', text: 'Dengan hormat,' }],
-        },
-        {
-          type: 'paragraph',
-          content: [
-            {
-              type: 'text',
-              text: 'Melalui surat ini kami sampaikan informasi resmi sesuai perihal di atas. Atas perhatian dan kerja samanya kami ucapkan terima kasih.',
-            },
-          ],
-        }
-      );
-    }
-
     return nodes;
   };
 
-  const buildSignatureNodes = (): JSONContent[] => {
+  const buildSignatureNodes = (opts?: { omitDateRow?: boolean }): JSONContent[] => {
     const imgDataUrl =
       sigMethod === 'upload'
         ? sigUploadDataUrl
@@ -456,10 +391,19 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
           : '';
 
     const sigBlockNodes: JSONContent[] = [
+      ...(opts?.omitDateRow
+        ? []
+        : [
+            {
+              type: 'paragraph',
+              attrs: { textAlign: sigAlign === 'center' ? 'center' : 'left', spaceAfter: '2pt' },
+              content: [{ type: 'text', text: sigCityDate.trim() || todayIndonesianDate() }],
+            } as JSONContent,
+          ]),
       {
         type: 'paragraph',
         attrs: { textAlign: sigAlign === 'center' ? 'center' : 'left', spaceAfter: '2pt' },
-        content: [{ type: 'text', text: sigCityDate.trim() || todayIndonesianDate() }],
+        content: [{ type: 'text', text: 'Hormat kami,' }],
       },
       {
         type: 'paragraph',
@@ -541,6 +485,107 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
     return sigBlockNodes;
   };
 
+  const buildFullSuratOnePageNodes = (): JSONContent[] => {
+    const recipientLines = (letterRecipient.trim() || 'Bapak/Ibu Pimpinan\nDi Tempat')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    const nodes: JSONContent[] = [
+      ...buildKopHeaderOnlyNodes(),
+      {
+        type: 'paragraph',
+        attrs: { textAlign: 'right', spaceAfter: '4pt' },
+        content: [{ type: 'text', text: sigCityDate.trim() || `Jakarta, ${todayIndonesianDate()}` }],
+      },
+      {
+        type: 'table',
+        attrs: { borderless: true },
+        content: [
+          {
+            type: 'tableRow',
+            content: [
+              {
+                type: 'tableCell',
+                attrs: { colwidth: [90] },
+                content: [{ type: 'paragraph', attrs: { spaceAfter: '1pt' }, content: [{ type: 'text', text: 'Nomor' }] }],
+              },
+              {
+                type: 'tableCell',
+                attrs: { colwidth: [430] },
+                content: [{ type: 'paragraph', attrs: { spaceAfter: '1pt' }, content: [{ type: 'text', text: `: ${letterNumber.trim() || '001/SK/XI/2026'}` }] }],
+              },
+            ],
+          },
+          {
+            type: 'tableRow',
+            content: [
+              {
+                type: 'tableCell',
+                attrs: { colwidth: [90] },
+                content: [{ type: 'paragraph', attrs: { spaceAfter: '1pt' }, content: [{ type: 'text', text: 'Lampiran' }] }],
+              },
+              {
+                type: 'tableCell',
+                attrs: { colwidth: [430] },
+                content: [{ type: 'paragraph', attrs: { spaceAfter: '1pt' }, content: [{ type: 'text', text: `: ${letterAttachment.trim() || '-'}` }] }],
+              },
+            ],
+          },
+          {
+            type: 'tableRow',
+            content: [
+              {
+                type: 'tableCell',
+                attrs: { colwidth: [90] },
+                content: [{ type: 'paragraph', attrs: { spaceAfter: '1pt' }, content: [{ type: 'text', text: 'Perihal' }] }],
+              },
+              {
+                type: 'tableCell',
+                attrs: { colwidth: [430] },
+                content: [
+                  {
+                    type: 'paragraph',
+                    attrs: { spaceAfter: '1pt' },
+                    content: [{ type: 'text', marks: [{ type: 'bold' }], text: `: ${letterSubject.trim() || 'Pemberitahuan Resmi'}` }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        type: 'paragraph',
+        attrs: { spaceAfter: '2pt' },
+        content: [{ type: 'text', text: 'Kepada Yth.' }],
+      },
+      ...recipientLines.map((line, i) => ({
+        type: 'paragraph',
+        attrs: { spaceAfter: i === recipientLines.length - 1 ? '8pt' : '1pt' },
+        content: [{ type: 'text', text: line }],
+      })),
+      {
+        type: 'paragraph',
+        attrs: { spaceAfter: '6pt' },
+        content: [{ type: 'text', text: 'Dengan hormat,' }],
+      },
+      {
+        type: 'paragraph',
+        attrs: { spaceAfter: '6pt' },
+        content: [{ type: 'text', text: letterBody1.trim() }],
+      },
+      {
+        type: 'paragraph',
+        attrs: { spaceAfter: '12pt' },
+        content: [{ type: 'text', text: letterBody2.trim() }],
+      },
+      ...buildSignatureNodes({ omitDateRow: true }),
+    ];
+
+    return nodes;
+  };
+
   return (
     <div
       data-testid="kop-signature-modal"
@@ -549,24 +594,28 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] shadow-2xl">
+      <div className={`flex max-h-[90vh] w-full flex-col overflow-hidden rounded-lg border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] shadow-2xl ${mode === 'surat' ? 'max-w-2xl' : 'max-w-lg'}`}>
         <div className="flex items-center justify-between border-b border-[var(--ide-border)] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--ide-accent)]/15 text-[var(--ide-accent)]">
-              {mode === 'kop' ? <Stamp className="h-4 w-4" /> : <PenTool className="h-4 w-4" />}
+              {mode === 'kop' ? <Stamp className="h-4 w-4" /> : mode === 'surat' ? <FileText className="h-4 w-4" /> : <PenTool className="h-4 w-4" />}
             </div>
             <div>
               <h2 className="text-sm font-semibold text-[var(--ide-text)]">
                 {mode === 'kop'
-                  ? 'Buat Kop Surat Otomatis'
-                  : 'Buat Tanda Tangan (Upload / Coret-coret)'}
+                  ? 'Buat Kop Surat (Bagian Atas)'
+                  : mode === 'surat'
+                    ? 'Buat Surat Resmi Full 1 Lembar'
+                    : 'Buat Tanda Tangan (Upload / Coret-coret)'}
               </h2>
               <p className="text-[11px] text-[var(--ide-text-muted)]">
                 {targetDocTitle
                   ? `Disisipkan ke dokumen: ${targetDocTitle}`
                   : mode === 'kop'
-                    ? 'Upload logo instansi dan atur tata letak kop surat resmi'
-                    : 'Gambar tanda tangan digital langsung atau upload file gambar PNG/JPG'}
+                    ? 'Kop instansi resmi di bagian atas dokumen tanpa isi/perihal'
+                    : mode === 'surat'
+                      ? 'Surat lengkap 1 halaman dari Kop Surat, Nomor/Perihal, Isi hingga Kolom Tanda Tangan'
+                      : 'Gambar tanda tangan digital langsung atau upload file gambar PNG/JPG'}
               </p>
             </div>
           </div>
@@ -581,7 +630,7 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
         </div>
 
         <div className="flex-1 space-y-3.5 overflow-y-auto px-5 py-4 text-xs">
-          {mode === 'kop' ? (
+          {(mode === 'kop' || mode === 'surat') && (
             <>
               <div>
                 <label className="mb-1 block font-medium text-[var(--ide-text-secondary)]">
@@ -701,37 +750,80 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-panel)] px-3 py-2">
-                <input
-                  type="checkbox"
-                  checked={kopIncludeLetterHeader}
-                  onChange={(e) => setKopIncludeLetterHeader(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-[var(--ide-accent)]"
-                />
-                <span>Sertakan Tanggal, Nomor Surat, dan Perihal otomatis</span>
-              </label>
+            </>
+          )}
 
-              {kopIncludeLetterHeader && (
-                <div className="grid grid-cols-2 gap-2.5">
+          {mode === 'surat' && (
+            <div className="space-y-3 border-t border-[var(--ide-border)] pt-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ide-accent)]">
+                Kepala &amp; Isi Surat (1 Lembar)
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="mb-1 block font-medium text-[var(--ide-text-secondary)]">Nomor</label>
                   <input
                     type="text"
                     value={letterNumber}
                     onChange={(e) => setLetterNumber(e.target.value)}
-                    placeholder="Nomor Surat"
-                    className="h-8 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2.5 text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                    className="h-8 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
                   />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-[var(--ide-text-secondary)]">Lampiran</label>
+                  <input
+                    type="text"
+                    value={letterAttachment}
+                    onChange={(e) => setLetterAttachment(e.target.value)}
+                    className="h-8 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-[var(--ide-text-secondary)]">Perihal</label>
                   <input
                     type="text"
                     value={letterSubject}
                     onChange={(e) => setLetterSubject(e.target.value)}
-                    placeholder="Perihal"
-                    className="h-8 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2.5 text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                    className="h-8 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
                   />
                 </div>
-              )}
-            </>
-          ) : (
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--ide-text-secondary)]">Kepada Yth. / Tujuan</label>
+                <textarea
+                  rows={2}
+                  value={letterRecipient}
+                  onChange={(e) => setLetterRecipient(e.target.value)}
+                  className="w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2.5 py-1.5 text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--ide-text-secondary)]">Paragraf Pembuka &amp; Maksud Surat</label>
+                <textarea
+                  rows={3}
+                  value={letterBody1}
+                  onChange={(e) => setLetterBody1(e.target.value)}
+                  className="w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2.5 py-1.5 text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[var(--ide-text-secondary)]">Paragraf Penutup</label>
+                <textarea
+                  rows={2}
+                  value={letterBody2}
+                  onChange={(e) => setLetterBody2(e.target.value)}
+                  className="w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2.5 py-1.5 text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                />
+              </div>
+            </div>
+          )}
+
+          {(mode === 'signature' || mode === 'surat') && (
             <>
+              {mode === 'surat' && (
+                <div className="border-t border-[var(--ide-border)] pt-3 text-[11px] font-semibold uppercase tracking-wide text-[var(--ide-accent)]">
+                  Kolom Tanda Tangan
+                </div>
+              )}
               {/* Signature Method Selector */}
               <div className="grid grid-cols-2 gap-1 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-1">
                 <button
@@ -956,7 +1048,7 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
               type="button"
               data-testid="kop-apply-btn"
               onClick={() => {
-                onApplyNodes(buildKopNodes(false), true);
+                onApplyNodes(buildKopHeaderOnlyNodes(), 'top');
                 onClose();
               }}
               className="inline-flex items-center gap-1.5 rounded bg-[var(--ide-accent)] px-4 py-1.5 text-xs font-semibold text-white hover:brightness-110"
@@ -964,12 +1056,25 @@ export const KopSuratSignatureModal: React.FC<KopSuratSignatureModalProps> = ({
               <Check className="h-3.5 w-3.5" />
               <span>Sisipkan Kop Surat</span>
             </button>
+          ) : mode === 'surat' ? (
+            <button
+              type="button"
+              data-testid="surat-apply-btn"
+              onClick={() => {
+                onApplyNodes(buildFullSuratOnePageNodes(), 'replace');
+                onClose();
+              }}
+              className="inline-flex items-center gap-1.5 rounded bg-[var(--ide-accent)] px-4 py-1.5 text-xs font-semibold text-white hover:brightness-110"
+            >
+              <Check className="h-3.5 w-3.5" />
+              <span>Sisipkan Surat 1 Lembar</span>
+            </button>
           ) : (
             <button
               type="button"
               data-testid="signature-apply-btn"
               onClick={() => {
-                onApplyNodes(buildSignatureNodes(), false);
+                onApplyNodes(buildSignatureNodes(), 'cursor');
                 onClose();
               }}
               className="inline-flex items-center gap-1.5 rounded bg-[var(--ide-accent)] px-4 py-1.5 text-xs font-semibold text-white hover:brightness-110"
