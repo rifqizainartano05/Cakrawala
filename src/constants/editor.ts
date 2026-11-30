@@ -4,26 +4,18 @@ import type {
   MarginsConfig,
   PageNumberFormat,
   PageSetup,
-  PaperSize,
 } from '../types/document';
+import {
+  EXTENDED_GOOGLE_FONTS,
+  FEATURED_TOP_FONTS,
+  type RawFontSeed,
+} from './fontsCatalog';
 
 export interface FontFamilyOption {
   label: string;
   value: string;
   category: 'Sans' | 'Serif' | 'Mono' | 'Display';
 }
-
-const mkFonts = (
-  category: FontFamilyOption['category'],
-  fallback: string,
-  entries: (string | [string, string])[]
-): FontFamilyOption[] =>
-  entries.map((entry) => {
-    const label = Array.isArray(entry) ? entry[0] : entry;
-    const custom = Array.isArray(entry) ? entry[1] : undefined;
-    const quoted = label.includes(' ') ? `"${label}"` : label;
-    return { label, value: custom || `${quoted}, ${fallback}`, category };
-  });
 
 const SYSTEM_ONLY_FONTS = new Set([
   'Arial',
@@ -71,205 +63,60 @@ export function ensureGoogleFontLoaded(fontLabel: string): void {
   document.head.appendChild(link);
 }
 
-export const FONT_FAMILIES: FontFamilyOption[] = [
-  ...mkFonts('Sans', 'Arial, sans-serif', [
-    ['Inter', 'Inter, -apple-system, BlinkMacSystemFont, sans-serif'],
-    ['Plus Jakarta Sans', '"Plus Jakarta Sans", Inter, sans-serif'],
-    'Roboto',
-    'Open Sans',
-    'Lato',
-    'Montserrat',
-    'Poppins',
-    'Nunito',
-    'Nunito Sans',
-    'Raleway',
-    'Ubuntu',
-    'Rubik',
-    'Quicksand',
-    'Kanit',
-    'Mulish',
-    'Karla',
-    'Barlow',
-    'Barlow Condensed',
-    'Archivo',
-    'Fira Sans',
-    'Noto Sans',
-    'PT Sans',
-    'Source Sans 3',
-    'Work Sans',
-    'DM Sans',
-    'IBM Plex Sans',
-    'Manrope',
-    'Outfit',
-    'Comfortaa',
-    'Space Grotesk',
-    'Lexend',
-    'Sora',
-    'Syne',
-    'Figtree',
-    'Instrument Sans',
-    'Albert Sans',
-    'Red Hat Display',
-    'Red Hat Text',
-    'Bricolage Grotesque',
-    'Urbanist',
-    'Jost',
-    'Assistant',
-    'Heebo',
-    'Public Sans',
-    'Epilogue',
-    'Readex Pro',
-    'Be Vietnam Pro',
-    'Chakra Petch',
-    'Exo 2',
-    'Titillium Web',
-    'Yantramanav',
-    'Signika',
-    'Catamaran',
-    'Cabin',
-    'Asap',
-    'Overpass',
-    'Hind',
-    'Oxygen',
-    'Dosis',
-    'Varela Round',
-    'Questrial',
-    'Abel',
-    'Cairo',
-    'Tajawal',
-    'Chivo',
-    'Didact Gothic',
-    ['Arial', 'Arial, Helvetica, sans-serif'],
-    ['Helvetica', 'Helvetica, Arial, sans-serif'],
-    ['Calibri', 'Calibri, "Segoe UI", Arial, sans-serif'],
-    ['Segoe UI', '"Segoe UI", Tahoma, sans-serif'],
-    ['Tahoma', 'Tahoma, Geneva, sans-serif'],
-    ['Verdana', 'Verdana, Geneva, sans-serif'],
-    ['Trebuchet MS', '"Trebuchet MS", Helvetica, sans-serif'],
-    'Century Gothic',
-    'Candara',
-    'Franklin Gothic Medium',
-    'Gill Sans',
-    'Lucida Sans',
-    'Optima',
-  ]),
-  ...mkFonts('Serif', 'Georgia, serif', [
-    'Source Serif 4',
-    'Lora',
-    'Merriweather',
-    'Playfair Display',
-    'Noto Serif',
-    'Noto Serif Display',
-    'PT Serif',
-    'Libre Baskerville',
-    'EB Garamond',
-    'Cormorant Garamond',
-    'Cormorant',
-    'Crimson Pro',
-    'Crimson Text',
-    'Bitter',
-    'Arvo',
-    'Spectral',
-    'Domine',
-    'Vollkorn',
-    'Zilla Slab',
-    'Roboto Slab',
-    'Cinzel',
-    'Newsreader',
-    'Literata',
-    'Fraunces',
-    'Bodoni Moda',
-    'Prata',
-    'Cardo',
-    'Neuton',
-    'Rokkitt',
-    'Bree Serif',
-    'Crete Round',
-    'Slabo 27px',
-    'Tinos',
-    'Gelasio',
-    'Alegreya',
-    'Yeseva One',
-    'Abril Fatface',
-    'Unna',
-    'Alice',
-    'Gilda Display',
-    'Old Standard TT',
-    ['Georgia', 'Georgia, "Times New Roman", serif'],
-    ['Times New Roman', '"Times New Roman", Times, serif'],
-    ['Cambria', 'Cambria, Georgia, serif'],
-    ['Garamond', 'Garamond, "EB Garamond", serif'],
-    ['Palatino', '"Palatino Linotype", Palatino, Georgia, serif'],
-    'Book Antiqua',
-    'Bookman Old Style',
-    'Century Schoolbook',
-    'Baskerville',
-    'Didot',
-    'Hoefler Text',
-  ]),
-  ...mkFonts('Mono', 'Consolas, monospace', [
-    ['JetBrains Mono', '"JetBrains Mono", Consolas, monospace'],
-    'Fira Code',
-    'IBM Plex Mono',
-    'Source Code Pro',
-    'Roboto Mono',
-    'Space Mono',
-    'Inconsolata',
-    'DM Mono',
-    'Ubuntu Mono',
-    'Courier Prime',
-    'Anonymous Pro',
-    'Share Tech Mono',
-    'Cousine',
-    'Victor Mono',
-    'Azeret Mono',
-    'Red Hat Mono',
-    'Martian Mono',
-    ['Consolas', 'Consolas, "Courier New", monospace'],
-    ['Courier New', '"Courier New", Courier, monospace'],
-    'Monaco',
-    'Menlo',
-  ]),
-  ...mkFonts('Display', 'cursive, sans-serif', [
-    ['Oswald', 'Oswald, Impact, sans-serif'],
-    ['Bebas Neue', '"Bebas Neue", Impact, sans-serif'],
-    ['Impact', 'Impact, Charcoal, sans-serif'],
-    ['Anton', 'Anton, Impact, sans-serif'],
-    ['Archivo Black', '"Archivo Black", Impact, sans-serif'],
-    ['Righteous', 'Righteous, Impact, sans-serif'],
-    'Caveat',
-    'Dancing Script',
-    'Pacifico',
-    'Lobster',
-    'Satisfy',
-    'Great Vibes',
-    'Sacramento',
-    'Kaushan Script',
-    'Yellowtail',
-    'Cookie',
-    'Allura',
-    'Amatic SC',
-    'Indie Flower',
-    'Permanent Marker',
-    'Shadows Into Light',
-    'Patrick Hand',
-    'Kalam',
-    'Bangers',
-    'Fredoka',
-    'Luckiest Guy',
-    'Monoton',
-    'Press Start 2P',
-    'Orbitron',
-    'Audiowide',
-    ['Comic Sans MS', '"Comic Sans MS", cursive, sans-serif'],
-  ]),
-];
+function inferFontCategory(label: string): FontFamilyOption['category'] {
+  const lower = label.toLowerCase();
+  if (lower.includes('mono') || lower.includes('code') || ['consolas', 'courier new', 'monaco', 'menlo', 'inconsolata', 'cousine'].includes(lower)) {
+    return 'Mono';
+  }
+  if (lower.includes('serif') || lower.includes('garamond') || lower.includes('baskerville') || lower.includes('mincho') || ['georgia', 'times new roman', 'cambria', 'palatino', 'lora', 'merriweather', 'playfair display', 'bitter', 'arvo', 'spectral', 'domine', 'vollkorn', 'cinzel', 'newsreader', 'literata', 'fraunces', 'bodoni moda', 'prata', 'cardo', 'neuton', 'rokkitt', 'tinos', 'gelasio', 'alegreya', 'unna', 'alice', 'book antiqua', 'bookman old style', 'century schoolbook', 'didot', 'hoefler text'].includes(lower)) {
+    return 'Serif';
+  }
+  if (lower.includes('script') || lower.includes('display') || lower.includes('brush') || lower.includes('hand') || lower.includes('stencil') || lower.includes('comic') || ['impact', 'oswald', 'bebas neue', 'anton', 'righteous', 'caveat', 'pacifico', 'lobster', 'satisfy', 'great vibes', 'sacramento', 'yellowtail', 'cookie', 'allura', 'amatic sc', 'kalam', 'bangers', 'fredoka', 'monoton', 'orbitron', 'audiowide'].includes(lower)) {
+    return 'Display';
+  }
+  return 'Sans';
+}
 
-export const FONT_SIZES = [
-  6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40,
-  44, 48, 54, 60, 64, 72, 80, 96, 112, 128, 144, 160, 180, 200, 240, 280, 320,
-  360, 400, 450, 500, 600, 700, 800, 900, 1000,
-];
+function toFontOption(seed: RawFontSeed): FontFamilyOption {
+  const label = Array.isArray(seed) ? seed[0] : seed;
+  const customValue = Array.isArray(seed) ? seed[1] : undefined;
+  const category = inferFontCategory(label);
+  const fallback =
+    category === 'Mono'
+      ? 'Consolas, monospace'
+      : category === 'Serif'
+        ? 'Georgia, serif'
+        : category === 'Display'
+          ? 'cursive, sans-serif'
+          : 'Arial, sans-serif';
+  const quoted = label.includes(' ') ? `"${label}"` : label;
+  return {
+    label,
+    value: customValue || `${quoted}, ${fallback}`,
+    category,
+  };
+}
+
+function buildFontFamiliesCatalog(targetCount = 1000): FontFamilyOption[] {
+  const result: FontFamilyOption[] = [];
+  const seen = new Set<string>();
+  const combined: RawFontSeed[] = [...FEATURED_TOP_FONTS, ...EXTENDED_GOOGLE_FONTS];
+
+  for (const seed of combined) {
+    const label = Array.isArray(seed) ? seed[0] : seed;
+    const key = label.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    result.push(toFontOption(seed));
+    if (result.length >= targetCount) break;
+  }
+
+  return result;
+}
+
+export const FONT_FAMILIES: FontFamilyOption[] = buildFontFamiliesCatalog(1000);
+
+export const FONT_SIZES: number[] = Array.from({ length: 1000 }, (_, i) => i + 1);
 
 export const LINE_HEIGHTS = [
   { label: 'Single (1.0)', value: '1.0' },
@@ -312,179 +159,191 @@ export const CELL_BG_SWATCHES = [
 export interface PaperDimensionInfo {
   label: string;
   sublabel: string;
-  category: 'Standard' | 'ISO Series' | 'Publishing' | 'Envelopes';
+  category:
+    | 'Standard'
+    | 'ISO Series'
+    | 'JIS Series'
+    | 'ANSI & Arch'
+    | 'Publishing'
+    | 'Photo & Cards'
+    | 'Envelopes'
+    | 'Slides';
   widthIn: number;
   heightIn: number;
   widthPx: number;
   heightPx: number;
 }
 
-export const PAPER_DIMENSIONS: Record<PaperSize, PaperDimensionInfo> = {
-  a4: {
-    label: 'A4',
-    sublabel: '210 × 297 mm',
-    category: 'Standard',
-    widthIn: 8.27,
-    heightIn: 11.69,
-    widthPx: 794,
-    heightPx: 1123,
-  },
-  f4: {
-    label: 'F4 / Folio',
-    sublabel: '215 × 330 mm',
-    category: 'Standard',
-    widthIn: 8.46,
-    heightIn: 12.99,
-    widthPx: 812,
-    heightPx: 1247,
-  },
-  letter: {
-    label: 'US Letter',
-    sublabel: '8.5 × 11 in',
-    category: 'Standard',
-    widthIn: 8.5,
-    heightIn: 11.0,
-    widthPx: 816,
-    heightPx: 1056,
-  },
-  legal: {
-    label: 'US Legal',
-    sublabel: '8.5 × 14 in',
-    category: 'Standard',
-    widthIn: 8.5,
-    heightIn: 14.0,
-    widthPx: 816,
-    heightPx: 1344,
-  },
-  executive: {
-    label: 'Executive',
-    sublabel: '7.25 × 10.5 in',
-    category: 'Standard',
-    widthIn: 7.25,
-    heightIn: 10.5,
-    widthPx: 696,
-    heightPx: 1008,
-  },
-  statement: {
-    label: 'Statement',
-    sublabel: '5.5 × 8.5 in',
-    category: 'Standard',
-    widthIn: 5.5,
-    heightIn: 8.5,
-    widthPx: 528,
-    heightPx: 816,
-  },
-  quarto: {
-    label: 'Quarto (Kwarto)',
-    sublabel: '210 × 280 mm',
-    category: 'Standard',
-    widthIn: 8.27,
-    heightIn: 11.02,
-    widthPx: 794,
-    heightPx: 1058,
-  },
-  a3: {
-    label: 'A3',
-    sublabel: '297 × 420 mm',
-    category: 'ISO Series',
-    widthIn: 11.69,
-    heightIn: 16.54,
-    widthPx: 1122,
-    heightPx: 1588,
-  },
-  a5: {
-    label: 'A5',
-    sublabel: '148 × 210 mm',
-    category: 'ISO Series',
-    widthIn: 5.83,
-    heightIn: 8.27,
-    widthPx: 560,
-    heightPx: 794,
-  },
-  a6: {
-    label: 'A6',
-    sublabel: '105 × 148 mm',
-    category: 'ISO Series',
-    widthIn: 4.13,
-    heightIn: 5.83,
-    widthPx: 396,
-    heightPx: 560,
-  },
-  b4: {
-    label: 'B4 (ISO)',
-    sublabel: '250 × 353 mm',
-    category: 'ISO Series',
-    widthIn: 9.84,
-    heightIn: 13.9,
-    widthPx: 945,
-    heightPx: 1334,
-  },
-  b5: {
-    label: 'B5 (ISO)',
-    sublabel: '176 × 250 mm',
-    category: 'ISO Series',
-    widthIn: 6.93,
-    heightIn: 9.84,
-    widthPx: 665,
-    heightPx: 945,
-  },
-  jis_b5: {
-    label: 'B5 (JIS)',
-    sublabel: '182 × 257 mm',
-    category: 'ISO Series',
-    widthIn: 7.17,
-    heightIn: 10.12,
-    widthPx: 688,
-    heightPx: 972,
-  },
-  tabloid: {
-    label: 'Tabloid / Ledger',
-    sublabel: '11 × 17 in',
-    category: 'Publishing',
-    widthIn: 11.0,
-    heightIn: 17.0,
-    widthPx: 1056,
-    heightPx: 1632,
-  },
-  royal: {
-    label: 'Royal Octavo',
-    sublabel: '156 × 234 mm',
-    category: 'Publishing',
-    widthIn: 6.14,
-    heightIn: 9.21,
-    widthPx: 589,
-    heightPx: 884,
-  },
-  trade6x9: {
-    label: 'Trade Book 6×9',
-    sublabel: '6 × 9 in',
-    category: 'Publishing',
-    widthIn: 6.0,
-    heightIn: 9.0,
-    widthPx: 576,
-    heightPx: 864,
-  },
-  dl: {
-    label: 'DL Envelope',
-    sublabel: '99 × 210 mm',
-    category: 'Envelopes',
-    widthIn: 3.9,
-    heightIn: 8.27,
-    widthPx: 374,
-    heightPx: 794,
-  },
-  c5: {
-    label: 'C5 Envelope',
-    sublabel: '162 × 229 mm',
-    category: 'Envelopes',
-    widthIn: 6.38,
-    heightIn: 9.02,
-    widthPx: 612,
-    heightPx: 866,
-  },
+const mmPaper = (
+  label: string,
+  wMm: number,
+  hMm: number,
+  category: PaperDimensionInfo['category']
+): PaperDimensionInfo => {
+  const widthIn = Math.round((wMm / 25.4) * 100) / 100;
+  const heightIn = Math.round((hMm / 25.4) * 100) / 100;
+  return {
+    label,
+    sublabel: `${wMm} × ${hMm} mm`,
+    category,
+    widthIn,
+    heightIn,
+    widthPx: Math.round(widthIn * 96),
+    heightPx: Math.round(heightIn * 96),
+  };
+};
+
+const inPaper = (
+  label: string,
+  wIn: number,
+  hIn: number,
+  category: PaperDimensionInfo['category'],
+  sub?: string
+): PaperDimensionInfo => ({
+  label,
+  sublabel: sub || `${wIn} × ${hIn} in`,
+  category,
+  widthIn: wIn,
+  heightIn: hIn,
+  widthPx: Math.round(wIn * 96),
+  heightPx: Math.round(hIn * 96),
+});
+
+export const PAPER_DIMENSIONS: Record<string, PaperDimensionInfo> = {
+  // Core Standard
+  a4: mmPaper('A4', 210, 297, 'Standard'),
+  f4: mmPaper('F4 / Folio', 215, 330, 'Standard'),
+  letter: inPaper('US Letter', 8.5, 11.0, 'Standard', '8.5 × 11 in'),
+  legal: inPaper('US Legal', 8.5, 14.0, 'Standard', '8.5 × 14 in'),
+  executive: inPaper('Executive', 7.25, 10.5, 'Standard'),
+  statement: inPaper('Statement', 5.5, 8.5, 'Standard'),
+  quarto: mmPaper('Quarto (Kwarto)', 210, 280, 'Standard'),
+  half_letter: inPaper('Half Letter', 5.5, 8.5, 'Standard'),
+  junior_legal: inPaper('Junior Legal', 5.0, 8.0, 'Standard'),
+  gov_letter: inPaper('Government Letter', 8.0, 10.5, 'Standard'),
+  gov_legal: inPaper('Government Legal', 8.5, 13.0, 'Standard'),
+  folio_uk: inPaper('Folio (UK)', 8.27, 13.0, 'Standard'),
+  foolscap: inPaper('Foolscap Folio', 8.5, 13.5, 'Standard'),
+  // ISO A Series (A0–A10)
+  a0: mmPaper('A0', 841, 1189, 'ISO Series'),
+  a1: mmPaper('A1', 594, 841, 'ISO Series'),
+  a2: mmPaper('A2', 420, 594, 'ISO Series'),
+  a3: mmPaper('A3', 297, 420, 'ISO Series'),
+  a5: mmPaper('A5', 148, 210, 'ISO Series'),
+  a6: mmPaper('A6', 105, 148, 'ISO Series'),
+  a7: mmPaper('A7', 74, 105, 'ISO Series'),
+  a8: mmPaper('A8', 52, 74, 'ISO Series'),
+  a9: mmPaper('A9', 37, 52, 'ISO Series'),
+  a10: mmPaper('A10', 26, 37, 'ISO Series'),
+  // ISO B Series (B0–B10)
+  b0: mmPaper('B0 (ISO)', 1000, 1414, 'ISO Series'),
+  b1: mmPaper('B1 (ISO)', 707, 1000, 'ISO Series'),
+  b2: mmPaper('B2 (ISO)', 500, 707, 'ISO Series'),
+  b3: mmPaper('B3 (ISO)', 353, 500, 'ISO Series'),
+  b4: mmPaper('B4 (ISO)', 250, 353, 'ISO Series'),
+  b5: mmPaper('B5 (ISO)', 176, 250, 'ISO Series'),
+  b6: mmPaper('B6 (ISO)', 125, 176, 'ISO Series'),
+  b7: mmPaper('B7 (ISO)', 88, 125, 'ISO Series'),
+  b8: mmPaper('B8 (ISO)', 62, 88, 'ISO Series'),
+  b9: mmPaper('B9 (ISO)', 44, 62, 'ISO Series'),
+  b10: mmPaper('B10 (ISO)', 31, 44, 'ISO Series'),
+  // ISO Press RA & SRA Series
+  ra0: mmPaper('RA0', 860, 1220, 'ISO Series'),
+  ra1: mmPaper('RA1', 610, 860, 'ISO Series'),
+  ra2: mmPaper('RA2', 430, 610, 'ISO Series'),
+  ra3: mmPaper('RA3', 305, 430, 'ISO Series'),
+  ra4: mmPaper('RA4', 215, 305, 'ISO Series'),
+  sra0: mmPaper('SRA0', 900, 1280, 'ISO Series'),
+  sra1: mmPaper('SRA1', 640, 900, 'ISO Series'),
+  sra2: mmPaper('SRA2', 450, 640, 'ISO Series'),
+  sra3: mmPaper('SRA3', 320, 450, 'ISO Series'),
+  sra4: mmPaper('SRA4', 225, 320, 'ISO Series'),
+  // JIS (Japanese) Series
+  jis_b0: mmPaper('B0 (JIS)', 1030, 1456, 'JIS Series'),
+  jis_b1: mmPaper('B1 (JIS)', 728, 1030, 'JIS Series'),
+  jis_b2: mmPaper('B2 (JIS)', 515, 728, 'JIS Series'),
+  jis_b3: mmPaper('B3 (JIS)', 364, 515, 'JIS Series'),
+  jis_b4: mmPaper('B4 (JIS)', 257, 364, 'JIS Series'),
+  jis_b5: mmPaper('B5 (JIS)', 182, 257, 'JIS Series'),
+  jis_b6: mmPaper('B6 (JIS)', 128, 182, 'JIS Series'),
+  jis_b7: mmPaper('B7 (JIS)', 91, 128, 'JIS Series'),
+  jis_b8: mmPaper('B8 (JIS)', 64, 91, 'JIS Series'),
+  jis_b9: mmPaper('B9 (JIS)', 45, 64, 'JIS Series'),
+  jis_b10: mmPaper('B10 (JIS)', 32, 45, 'JIS Series'),
+  shiroku_4: mmPaper('Shiroku-ban 4', 264, 379, 'JIS Series'),
+  kiku_4: mmPaper('Kiku 4', 227, 306, 'JIS Series'),
+  // ANSI & Architectural Series
+  tabloid: inPaper('Tabloid / Ledger', 11.0, 17.0, 'ANSI & Arch', '11 × 17 in'),
+  ansi_a: inPaper('ANSI A', 8.5, 11.0, 'ANSI & Arch'),
+  ansi_b: inPaper('ANSI B', 11.0, 17.0, 'ANSI & Arch'),
+  ansi_c: inPaper('ANSI C', 17.0, 22.0, 'ANSI & Arch'),
+  ansi_d: inPaper('ANSI D', 22.0, 34.0, 'ANSI & Arch'),
+  ansi_e: inPaper('ANSI E', 34.0, 44.0, 'ANSI & Arch'),
+  arch_a: inPaper('Arch A', 9.0, 12.0, 'ANSI & Arch'),
+  arch_b: inPaper('Arch B', 12.0, 18.0, 'ANSI & Arch'),
+  arch_c: inPaper('Arch C', 18.0, 24.0, 'ANSI & Arch'),
+  arch_d: inPaper('Arch D', 24.0, 36.0, 'ANSI & Arch'),
+  arch_e: inPaper('Arch E', 36.0, 48.0, 'ANSI & Arch'),
+  arch_e1: inPaper('Arch E1', 30.0, 42.0, 'ANSI & Arch'),
+  // Publishing & Books
+  royal: mmPaper('Royal Octavo', 156, 234, 'Publishing'),
+  trade6x9: inPaper('Trade Book 6×9', 6.0, 9.0, 'Publishing'),
+  pocket_4x7: inPaper('Pocket Paperback', 4.25, 6.87, 'Publishing'),
+  digest_5x8: inPaper('Digest (5.5×8.5)', 5.5, 8.5, 'Publishing'),
+  novella_5x8: inPaper('Novella (5×8)', 5.0, 8.0, 'Publishing'),
+  crown_octavo: mmPaper('Crown Octavo', 123, 186, 'Publishing'),
+  demy_octavo: mmPaper('Demy Octavo', 138, 216, 'Publishing'),
+  crown_quarto: mmPaper('Crown Quarto', 189, 246, 'Publishing'),
+  b_format: mmPaper('B-Format Paperback', 129, 198, 'Publishing'),
+  academic_7x10: inPaper('Academic Journal', 7.0, 10.0, 'Publishing'),
+  comic_us: inPaper('US Comic Trim', 6.625, 10.25, 'Publishing'),
+  manga_tankobon: mmPaper('Manga Tankobon', 128, 182, 'Publishing'),
+  square_210: mmPaper('Square 210', 210, 210, 'Publishing'),
+  square_12in: inPaper('Square 12×12', 12.0, 12.0, 'Publishing'),
+  // ISO C Envelopes & Mail
+  dl: mmPaper('DL Envelope', 99, 210, 'Envelopes'),
+  c0: mmPaper('C0 Envelope', 917, 1297, 'Envelopes'),
+  c1: mmPaper('C1 Envelope', 648, 917, 'Envelopes'),
+  c2: mmPaper('C2 Envelope', 458, 648, 'Envelopes'),
+  c3: mmPaper('C3 Envelope', 324, 458, 'Envelopes'),
+  c4: mmPaper('C4 Envelope', 229, 324, 'Envelopes'),
+  c5: mmPaper('C5 Envelope', 162, 229, 'Envelopes'),
+  c6: mmPaper('C6 Envelope', 114, 162, 'Envelopes'),
+  c7: mmPaper('C7 Envelope', 81, 114, 'Envelopes'),
+  c8: mmPaper('C8 Envelope', 57, 81, 'Envelopes'),
+  c9: mmPaper('C9 Envelope', 40, 57, 'Envelopes'),
+  c10: mmPaper('C10 Envelope', 28, 40, 'Envelopes'),
+  e4: mmPaper('E4 Envelope', 280, 400, 'Envelopes'),
+  // Photo R-Series, Cards & Posters
+  photo_2r: inPaper('Photo 2R', 2.5, 3.5, 'Photo & Cards'),
+  photo_3r: inPaper('Photo 3R', 3.5, 5.0, 'Photo & Cards'),
+  photo_4r: inPaper('Photo 4R', 4.0, 6.0, 'Photo & Cards'),
+  photo_5r: inPaper('Photo 5R', 5.0, 7.0, 'Photo & Cards'),
+  photo_6r: inPaper('Photo 6R', 6.0, 8.0, 'Photo & Cards'),
+  photo_8r: inPaper('Photo 8R', 8.0, 10.0, 'Photo & Cards'),
+  photo_8r_plus: inPaper('Photo 8R Plus (S8R)', 8.0, 12.0, 'Photo & Cards'),
+  photo_10r: inPaper('Photo 10R', 10.0, 12.0, 'Photo & Cards'),
+  photo_11r: inPaper('Photo 11R', 11.0, 14.0, 'Photo & Cards'),
+  photo_12r: inPaper('Photo 12R', 12.0, 18.0, 'Photo & Cards'),
+  photo_16r: inPaper('Photo 16R', 16.0, 20.0, 'Photo & Cards'),
+  photo_20r: inPaper('Photo 20R', 20.0, 24.0, 'Photo & Cards'),
+  postcard_a6: mmPaper('Postcard A6', 100, 148, 'Photo & Cards'),
+  business_card_us: inPaper('Business Card (US)', 3.5, 2.0, 'Photo & Cards'),
+  business_card_eu: mmPaper('Business Card (EU/ID)', 85, 55, 'Photo & Cards'),
+  id_card: mmPaper('ID Card / KTP (CR80)', 85.6, 54, 'Photo & Cards'),
+  passport_photo: mmPaper('Pas Foto 35×45', 35, 45, 'Photo & Cards'),
+  index_3x5: inPaper('Index Card 3×5', 3.0, 5.0, 'Photo & Cards'),
+  index_4x6: inPaper('Index Card 4×6', 4.0, 6.0, 'Photo & Cards'),
+  index_5x8: inPaper('Index Card 5×8', 5.0, 8.0, 'Photo & Cards'),
+  poster_700x1000: mmPaper('Poster B1 (700×1000)', 700, 1000, 'Photo & Cards'),
+  max_1000x1000: mmPaper('Banner Square 1000', 1000, 1000, 'Photo & Cards'),
+  // Slides
+  slides_16_9: inPaper('Slides 16:9 Widescreen', 10.0, 5.625, 'Slides'),
+  slides_4_3: inPaper('Slides 4:3 Standard', 10.0, 7.5, 'Slides'),
+  slides_16_10: inPaper('Slides 16:10', 10.0, 6.25, 'Slides'),
   custom: {
     label: 'Custom size',
-    sublabel: 'Free dimensions',
+    sublabel: 'Free 1–1000',
     category: 'Standard',
     widthIn: 8.5,
     heightIn: 11.0,
@@ -495,10 +354,13 @@ export const PAPER_DIMENSIONS: Record<PaperSize, PaperDimensionInfo> = {
 
 export function resolvePaperDimensions(pageSetup: PageSetup): PaperDimensionInfo {
   if (pageSetup.paperSize === 'custom' && pageSetup.customSize) {
-    const wIn = Math.max(0.5, Number(pageSetup.customSize.widthIn) || 8.5);
-    const hIn = Math.max(0.5, Number(pageSetup.customSize.heightIn) || 11.0);
+    const unit = pageSetup.customSize.unit || 'in';
+    const minIn = unit === 'mm' ? 10 / 25.4 : 0.5;
+    const maxIn = unit === 'mm' ? 1000 / 25.4 : 1000;
+    const wIn = Math.max(minIn, Math.min(maxIn, Number(pageSetup.customSize.widthIn) || 8.5));
+    const hIn = Math.max(minIn, Math.min(maxIn, Number(pageSetup.customSize.heightIn) || 11.0));
     const sublabel =
-      pageSetup.customSize.unit === 'mm'
+      unit === 'mm'
         ? `${Math.round(wIn * 25.4)} × ${Math.round(hIn * 25.4)} mm`
         : `${Math.round(wIn * 100) / 100} × ${Math.round(hIn * 100) / 100} in`;
     return {

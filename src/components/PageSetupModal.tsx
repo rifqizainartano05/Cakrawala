@@ -107,14 +107,21 @@ export const PageSetupModal: React.FC<PageSetupModalProps> = ({
     setCustomHeightStr(hStr);
     const wRaw = parseFloat(wStr);
     const hRaw = parseFloat(hStr);
+    const minVal = unit === 'mm' ? 10 : 0.5;
     const factor = unit === 'mm' ? 1 / 25.4 : 1;
     setDraft((p) => ({
       ...p,
       paperSize: 'custom',
       customSize: {
         unit,
-        widthIn: Number.isFinite(wRaw) && wRaw > 0 ? Math.max(0.5, wRaw * factor) : (p.customSize?.widthIn || 8.5),
-        heightIn: Number.isFinite(hRaw) && hRaw > 0 ? Math.max(0.5, hRaw * factor) : (p.customSize?.heightIn || 11),
+        widthIn:
+          Number.isFinite(wRaw) && wRaw > 0
+            ? Math.min(1000, Math.max(minVal, wRaw)) * factor
+            : p.customSize?.widthIn || 8.5,
+        heightIn:
+          Number.isFinite(hRaw) && hRaw > 0
+            ? Math.min(1000, Math.max(minVal, hRaw)) * factor
+            : p.customSize?.heightIn || 11,
       },
     }));
   };
@@ -166,7 +173,12 @@ export const PageSetupModal: React.FC<PageSetupModalProps> = ({
             <>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block font-medium text-[var(--ide-text-secondary)]">Paper size</label>
+                  <label className="mb-1 flex items-center justify-between font-medium text-[var(--ide-text-secondary)]">
+                    <span>Paper size</span>
+                    <span className="font-mono text-[10px] text-[var(--ide-text-muted)]">
+                      {Object.keys(PAPER_DIMENSIONS).length} ukuran
+                    </span>
+                  </label>
                   <select
                     aria-label="Paper size"
                     value={draft.paperSize}
@@ -205,7 +217,7 @@ export const PageSetupModal: React.FC<PageSetupModalProps> = ({
               {draft.paperSize === 'custom' && (
                 <div className="rounded-md border border-[var(--ide-accent)]/40 bg-[var(--ide-bg-active)] p-3">
                   <div className="mb-2 flex items-center justify-between">
-                    <span className="font-semibold text-[var(--ide-text)]">Custom paper dimensions</span>
+                    <span className="font-semibold text-[var(--ide-text)]">Custom paper dimensions (1–1000)</span>
                     <div className="flex rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5 text-[11px]">
                       {(['in', 'mm'] as const).map((u) => (
                         <button
@@ -235,7 +247,8 @@ export const PageSetupModal: React.FC<PageSetupModalProps> = ({
                       <input
                         type="number"
                         step={currentUnit === 'mm' ? '1' : '0.1'}
-                        min={currentUnit === 'mm' ? 20 : 1}
+                        min={currentUnit === 'mm' ? 10 : 0.5}
+                        max={1000}
                         aria-label="Custom paper width"
                         value={customWidthStr}
                         onChange={(e) =>
@@ -251,7 +264,8 @@ export const PageSetupModal: React.FC<PageSetupModalProps> = ({
                       <input
                         type="number"
                         step={currentUnit === 'mm' ? '1' : '0.1'}
-                        min={currentUnit === 'mm' ? 20 : 1}
+                        min={currentUnit === 'mm' ? 10 : 0.5}
+                        max={1000}
                         aria-label="Custom paper height"
                         value={customHeightStr}
                         onChange={(e) =>

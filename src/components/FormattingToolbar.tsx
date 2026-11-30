@@ -145,6 +145,17 @@ export const FormattingToolbar: React.FC<FormattingToolbarProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (openPopover !== 'size') return;
+    const raf = window.requestAnimationFrame(() => {
+      const activeEl = toolbarRef.current?.querySelector('[data-size-active="true"]');
+      if (activeEl instanceof HTMLElement) {
+        activeEl.scrollIntoView({ block: 'center' });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [openPopover]);
+
   if (!editor) return null;
 
   const canEdit = mode === 'editing';
@@ -499,9 +510,6 @@ export const FormattingToolbar: React.FC<FormattingToolbarProps> = ({
                             <span className="flex-1 truncate" style={{ fontFamily: f.value }}>
                               {f.label}
                             </span>
-                            <span className="shrink-0 font-mono text-[9.5px] text-[var(--ide-text-muted)]">
-                              {f.category}
-                            </span>
                           </button>
                         );
                       })}
@@ -608,6 +616,7 @@ export const FormattingToolbar: React.FC<FormattingToolbarProps> = ({
                     key={s}
                     type="button"
                     data-testid={`font-size-opt-${s}`}
+                    data-size-active={currentFontSize === s ? 'true' : undefined}
                     onClick={() => {
                       editor.chain().focus().setFontSize(`${s}pt`).run();
                       setOpenPopover(null);

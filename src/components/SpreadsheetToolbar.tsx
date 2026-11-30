@@ -396,7 +396,7 @@ export const SpreadsheetToolbar: React.FC<SpreadsheetToolbarProps> = ({
           <button
             type="button"
             disabled={!editable}
-            onClick={() => onApplyStyle({ fontSize: Math.max(7, activeFontSize - 1) })}
+            onClick={() => onApplyStyle({ fontSize: Math.max(1, activeFontSize - 1) })}
             title="Perkecil ukuran font"
             className={btnCls(false, !editable)}
           >

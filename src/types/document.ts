@@ -1,25 +1,15 @@
 import type { JSONContent } from '@tiptap/core';
 
 export type PaperSize =
-  | 'a4'
-  | 'f4'
-  | 'letter'
-  | 'legal'
-  | 'executive'
-  | 'statement'
-  | 'a3'
-  | 'a5'
-  | 'a6'
-  | 'b4'
-  | 'b5'
-  | 'jis_b5'
-  | 'tabloid'
-  | 'quarto'
-  | 'royal'
-  | 'trade6x9'
-  | 'dl'
-  | 'c5'
-  | 'custom';
+  | 'a0' | 'a1' | 'a2' | 'a3' | 'a4' | 'a5' | 'a6' | 'a7' | 'a8' | 'a9' | 'a10'
+  | 'b0' | 'b1' | 'b2' | 'b3' | 'b4' | 'b5' | 'b6' | 'b7' | 'b8' | 'b9' | 'b10'
+  | 'c0' | 'c1' | 'c2' | 'c3' | 'c4' | 'c5' | 'c6' | 'c7' | 'c8' | 'c9' | 'c10'
+  | 'ra0' | 'ra1' | 'ra2' | 'ra3' | 'ra4'
+  | 'sra0' | 'sra1' | 'sra2' | 'sra3' | 'sra4'
+  | 'jis_b0' | 'jis_b1' | 'jis_b2' | 'jis_b3' | 'jis_b4' | 'jis_b5' | 'jis_b6' | 'jis_b7' | 'jis_b8' | 'jis_b9' | 'jis_b10'
+  | 'f4' | 'letter' | 'legal' | 'executive' | 'statement' | 'quarto' | 'tabloid' | 'royal' | 'trade6x9' | 'dl'
+  | 'custom'
+  | (string & {});
 
 export interface CustomPaperDimensions {
   widthIn: number;

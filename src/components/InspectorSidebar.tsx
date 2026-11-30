@@ -361,9 +361,12 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
             </div>
 
             <div>
-              <label className="mb-1 block text-[10.5px] text-[var(--ide-text-secondary)]">
-                Paper Size
-              </label>
+              <div className="mb-1 flex items-center justify-between text-[10.5px] text-[var(--ide-text-secondary)]">
+                <span>Paper Size</span>
+                <span className="font-mono text-[9.5px] text-[var(--ide-text-muted)]">
+                  {Object.keys(PAPER_DIMENSIONS).length} ukuran
+                </span>
+              </div>
               <InspectorSelect
                 disabled={!canEdit}
                 aria-label="Inspector paper size"
@@ -398,7 +401,7 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
             {pageSetup.paperSize === 'custom' && (
               <div className="rounded border border-[var(--ide-accent)]/40 bg-[var(--ide-bg-active)]/40 p-2 space-y-1.5">
                 <div className="flex items-center justify-between text-[10px] font-semibold text-[var(--ide-text)]">
-                  <span>Custom Dimensions</span>
+                  <span>Custom Dimensions (1–1000)</span>
                   <div className="inline-flex rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5">
                     {(['in', 'mm'] as const).map((u) => {
                       const curUnit = pageSetup.customSize?.unit || 'in';
@@ -452,13 +455,15 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                         <input
                           type="number"
                           step={unit === 'mm' ? '1' : '0.1'}
-                          min={unit === 'mm' ? 20 : 1}
+                          min={unit === 'mm' ? 10 : 0.5}
+                          max={1000}
                           disabled={!canEdit}
                           value={displayVal}
                           onChange={(e) => {
                             const v = parseFloat(e.target.value);
                             if (!Number.isFinite(v) || v <= 0) return;
-                            const inches = unit === 'mm' ? v / 25.4 : v;
+                            const clamped = Math.min(1000, Math.max(unit === 'mm' ? 10 : 0.5, v));
+                            const inches = unit === 'mm' ? clamped / 25.4 : clamped;
                             onUpdatePageSetup({
                               ...pageSetup,
                               paperSize: 'custom',
@@ -466,11 +471,11 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                                 unit,
                                 widthIn:
                                   dimKey === 'widthIn'
-                                    ? Math.max(1, inches)
+                                    ? inches
                                     : pageSetup.customSize?.widthIn || 8.5,
                                 heightIn:
                                   dimKey === 'heightIn'
-                                    ? Math.max(1, inches)
+                                    ? inches
                                     : pageSetup.customSize?.heightIn || 11,
                               },
                             });
