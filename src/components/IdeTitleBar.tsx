@@ -291,7 +291,7 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
             label: 'Panel Tambahan',
             children: [
               { label: 'Inspektur Halaman', checked: rightPanel === 'inspector', onClick: () => onToggleRightPanel('inspector') },
-              { label: 'Panel Metrik & Ekspor', shortcut: 'Ctrl+J', checked: showBottomPanel, onClick: actions.onToggleBottomPanel },
+              { label: 'Panel Metrik Dokumen', shortcut: 'Ctrl+J', checked: showBottomPanel, onClick: actions.onToggleBottomPanel },
               { label: 'Pusat Perintah…', shortcut: 'Ctrl+P', onClick: () => actions.onOpenCommandPalette('') },
             ],
           },
@@ -305,7 +305,7 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
       { divider: true },
       { label: 'Primary Sidebar', shortcut: 'Ctrl+Shift+B', checked: showLeftSidebar, onClick: actions.onToggleOutline },
       { label: 'Secondary Inspector', checked: rightPanel !== null, onClick: () => actions.onToggleRightPanel('inspector') },
-      { label: 'Metrics & Export Panel', shortcut: 'Ctrl+J', checked: showBottomPanel, onClick: actions.onToggleBottomPanel },
+      { label: 'Metrics Panel', shortcut: 'Ctrl+J', checked: showBottomPanel, onClick: actions.onToggleBottomPanel },
 
     ...(isSheetDoc
       ? [
@@ -394,7 +394,7 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
           { label: 'Bekukan Baris 1', checked: doc.spreadsheet?.frozenRows === 1, disabled: !canEdit, onClick: () => actions.onSheetFreezeRow?.() },
         ],
         Tools: [
-          { label: 'Metrics & CSV Export', shortcut: 'Ctrl+J', onClick: actions.onToggleBottomPanel },
+          { label: 'Statistik & Jumlah Teks (Metrics)', shortcut: 'Ctrl+J', onClick: actions.onToggleBottomPanel },
           { label: 'Sheet Inspector', onClick: () => onToggleRightPanel('inspector') },
           { label: 'Review Comments', onClick: () => onToggleRightPanel('comments') },
           { label: 'Edit Activity Log', onClick: () => onToggleRightPanel('activity') },
@@ -477,7 +477,7 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
         ],
         Tools: [
           { label: 'Word Count & Slide Stats', shortcut: 'Ctrl+Shift+C', onClick: actions.onOpenWordCount },
-          { label: 'Export .pptx / PDF', shortcut: 'Ctrl+J', onClick: actions.onToggleBottomPanel },
+          { label: 'Statistik Teks (Metrics)', shortcut: 'Ctrl+J', onClick: actions.onToggleBottomPanel },
           { label: 'Review Comments', onClick: () => onToggleRightPanel('comments') },
           { label: 'Edit Activity Log', onClick: () => onToggleRightPanel('activity') },
         ],
@@ -897,7 +897,7 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
             <button
               type="button"
               onClick={onToggleBottomPanel}
-              title="Toggle Metrics & Export Panel (Ctrl+J)"
+              title="Toggle Metrics Panel (Ctrl+J)"
               className={iconBtnCls(showBottomPanel)}
             >
               <PanelBottom className="h-3.5 w-3.5" />

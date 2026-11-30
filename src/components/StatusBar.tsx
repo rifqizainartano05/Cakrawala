@@ -53,7 +53,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       ? 'bg-[var(--ide-accent)] text-white'
       : 'bg-[var(--ide-bg-elevated)] text-[var(--ide-text-secondary)]';
 
-  const modeText = mode === 'editing' ? 'EDITING' : 'READ-ONLY';
+  const modeText = mode === 'editing' ? 'CAKRAWALA' : 'READ-ONLY';
 
   return (
     <footer className="no-print flex h-[24px] shrink-0 select-none items-center justify-between border-t border-[var(--ide-border)] bg-[var(--ide-bg-shell)] pr-2.5 text-[11px] text-[var(--ide-text-secondary)]">
@@ -65,11 +65,11 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {modeText}
         </span>
 
-        {/* Metrics & Export Summary */}
+        {/* Metrics Summary */}
         <button
           type="button"
           onClick={onToggleBottomPanel}
-          title="Toggle Metrics & Export Panel (Ctrl+J)"
+          title="Toggle Metrics Panel (Ctrl+J)"
           className="flex h-full items-center gap-1.5 px-2.5 font-mono text-[10.5px] transition hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
         >
           <BarChart3 className="h-3 w-3 text-[var(--ide-accent)]" />

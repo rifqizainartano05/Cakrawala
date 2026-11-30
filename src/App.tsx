@@ -16,7 +16,7 @@ import { PresentationToolbar } from './components/PresentationToolbar';
 import { PresentationSlideshowModal } from './components/PresentationSlideshowModal';
 import { EditorRuler } from './components/EditorRuler';
 import { InspectorSidebar, type RightInspectorTab } from './components/InspectorSidebar';
-import { BottomPanel, type BottomPanelTab } from './components/BottomPanel';
+import { BottomPanel } from './components/BottomPanel';
 import { WelcomeTabView } from './components/WelcomeTabView';
 import { StatusBar } from './components/StatusBar';
 import { FindReplaceBar } from './components/FindReplaceBar';
@@ -252,7 +252,6 @@ export function App() {
   const [rightSidebarWidth, setRightSidebarWidth] = useState<number>(300);
 
   const [bottomPanelOpen, setBottomPanelOpen] = useState<boolean>(false);
-  const [bottomPanelTab, setBottomPanelTab] = useState<BottomPanelTab>('metrics');
   const [bottomPanelHeight, setBottomPanelHeight] = useState<number>(210);
 
   const [draggingSash, setDraggingSash] = useState<'left' | 'right' | 'bottom' | null>(null);
@@ -727,21 +726,16 @@ export function App() {
     const hf = activeDoc.headerFooter;
     const hasHeaderTxt = Boolean(resolveUnifiedBand(hf, 'header', 1).text.trim());
     const hasHeaderNum = Boolean(hf.showPageNumbers && hf.pageNumberPosition === 'header');
-    const isEditHeader = mode === 'editing' && activeBandEdit?.pos === 'header';
-    const headerVisibleOrEditing = hasHeaderTxt || hasHeaderNum || hf.showHeader || isEditHeader;
+    const hasPermanentHeader = hasHeaderTxt || hasHeaderNum || hf.showHeader;
 
     const hasFooterTxt = Boolean(resolveUnifiedBand(hf, 'footer', 1).text.trim());
     const hasFooterNum = Boolean(hf.showPageNumbers && hf.pageNumberPosition === 'footer');
-    const isEditFooter = mode === 'editing' && activeBandEdit?.pos === 'footer';
-    const footerVisibleOrEditing = hasFooterTxt || hasFooterNum || hf.showFooter || isEditFooter;
+    const hasPermanentFooter = hasFooterTxt || hasFooterNum || hf.showFooter;
 
-    // Starting body text sits cleanly at the Header bar boundary (~96px on Normal 1in margin), shifting gracefully if Header bar opens
-    const computedTop = headerVisibleOrEditing
-      ? Math.max(baseTop, hBandH + (isEditHeader ? 42 : 12))
-      : baseTop;
-    const computedBottom = footerVisibleOrEditing
-      ? Math.max(baseBottom, fBandH + (isEditFooter ? 42 : 12))
-      : baseBottom;
+    // Keep body starting position fixed behind the Header bar line (~96px on Normal 1in margin),
+    // so opening the Header bar overlays that spot instead of shifting body text up/down.
+    const computedTop = hasPermanentHeader ? Math.max(baseTop, hBandH + 8) : baseTop;
+    const computedBottom = hasPermanentFooter ? Math.max(baseBottom, fBandH + 8) : baseBottom;
 
     return {
       effectivePadTopPx: computedTop,
@@ -2159,7 +2153,7 @@ export function App() {
     const isEdit = mode === 'editing' && !isWelcomeActive;
     return [
       { id: 'welcome', label: 'Open Welcome Start Page', category: 'View', keywords: 'home start welcome', run: headerActions.onOpenWelcomeTab },
-      { id: 'metrics', label: bottomPanelOpen ? 'Hide Metrics & Export Panel' : 'Show Metrics & Export Panel', category: 'View', keywords: 'metrics stats ats export console panel', shortcut: 'Ctrl+J', run: headerActions.onToggleBottomPanel },
+      { id: 'metrics', label: bottomPanelOpen ? 'Hide Metrics Panel' : 'Show Metrics Panel', category: 'View', keywords: 'metrics stats words paragraphs count panel', shortcut: 'Ctrl+J', run: headerActions.onToggleBottomPanel },
       { id: 'inspector', label: 'Toggle Page & Layout Inspector', category: 'View', keywords: 'inspector page setup margins sidebar', run: () => handleToggleRightPanel('inspector') },
       { id: 'find', label: 'Find text in document', category: 'Edit', keywords: 'search find text', shortcut: 'Ctrl+F', disabled: isWelcomeActive, run: () => headerActions.onOpenFindReplace(false) },
       { id: 'replace', label: 'Find and replace text', category: 'Edit', keywords: 'replace text', shortcut: 'Ctrl+H', disabled: !isEdit, run: () => headerActions.onOpenFindReplace(true) },
@@ -2946,10 +2940,7 @@ export function App() {
                   notify('Permanently deleted document');
                 }}
                 onOpenCommandPalette={() => openCommandPaletteWith('>')}
-                onOpenBottomPanel={() => {
-                  setBottomPanelTab('metrics');
-                  setBottomPanelOpen(true);
-                }}
+                onOpenBottomPanel={() => setBottomPanelOpen(true)}
               />
             )}
 
@@ -3314,23 +3305,8 @@ export function App() {
               <BottomPanel
                 isOpen={bottomPanelOpen}
                 height={bottomPanelHeight}
-                activeTab={bottomPanelTab}
-                onChangeTab={setBottomPanelTab}
                 onClose={() => setBottomPanelOpen(false)}
-                doc={activeDoc}
-                editor={editor}
-                editorTick={editorTick}
                 stats={stats}
-                canDownload={canDownload}
-                onDownloadDocx={headerActions.onDownloadDocx}
-                onDownloadPptx={headerActions.onDownloadPptx}
-                onDownloadCsv={headerActions.onDownloadCsv}
-                onDownloadPdf={headerActions.onDownloadPdf}
-                onDownloadMarkdown={headerActions.onDownloadMarkdown}
-                onDownloadHtml={headerActions.onDownloadHtml}
-                onDownloadText={headerActions.onDownloadText}
-                onDownloadJson={headerActions.onDownloadJson}
-                onPrint={headerActions.onPrint}
               />
             </>
           )}

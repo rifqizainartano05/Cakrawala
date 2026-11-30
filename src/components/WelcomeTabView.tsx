@@ -175,7 +175,7 @@ export const WelcomeTabView: React.FC<WelcomeTabViewProps> = ({
               Cakrawala <span className="font-semibold">Docs</span>
             </h1>
             <p className="mt-1 text-[13px] text-[var(--ide-text-secondary)]">
-              Integrated Document Environment — precision formatting, live metrics, and lossless .docx, .pptx, .pdf, and Markdown pipelines.
+              Integrated Document Environment — precision formatting, live metrics, and seamless .docx, .pptx, .pdf, and Markdown support.
             </p>
           </div>
           <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--ide-text-muted)]">
@@ -469,10 +469,10 @@ export const WelcomeTabView: React.FC<WelcomeTabViewProps> = ({
                 >
                   <div>
                     <div className="font-medium text-[var(--ide-text)]">
-                      Live Document Metrics & Export Pipeline
+                      Live Document Metrics
                     </div>
                     <div className="text-[11px] text-[var(--ide-text-muted)]">
-                      Inspect composition telemetry, ATS readiness, and export formats
+                      View word, character, paragraph, sentence, and reading time counts
                     </div>
                   </div>
                   <kbd className="rounded border border-[var(--ide-kbd-border)] bg-[var(--ide-kbd-bg)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ide-text-muted)]">

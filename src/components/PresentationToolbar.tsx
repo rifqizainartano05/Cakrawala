@@ -178,9 +178,9 @@ export const PresentationToolbar: React.FC<PresentationToolbarProps> = ({
     <div
       ref={toolbarRef}
       data-testid="presentation-toolbar"
-      className="no-print relative z-50 select-none border-b border-[var(--ide-border)] bg-[var(--ide-bg-shell)] px-2.5 py-1"
+      className="no-print relative z-50 select-none border-b border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] px-2.5 py-1"
     >
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-0.5 rounded-full border border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] px-2.5 py-0.5">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-0.5">
         {/* Search, + New Slide ▾, Sparkle Slide template */}
         <button type="button" onClick={onOpenFind} title="Cari dalam slide (Ctrl+F)" className={btnCls()}>
           <Search className="h-3.5 w-3.5" />
@@ -640,7 +640,7 @@ export const PresentationToolbar: React.FC<PresentationToolbarProps> = ({
           data-testid="ppt-present-btn"
           onClick={onStartSlideshow}
           title="Mulai Slideshow (F5)"
-          className="ml-auto inline-flex h-[24px] items-center gap-1 rounded-full bg-[var(--ide-accent)] px-3 text-[11px] font-semibold text-white transition hover:bg-[var(--ide-accent-hover)]"
+          className="ml-auto inline-flex h-[24px] items-center gap-1 rounded-[4px] bg-[var(--ide-accent)] px-3 text-[11px] font-semibold text-white transition hover:bg-[var(--ide-accent-hover)]"
         >
           <Play className="h-2.5 w-2.5 fill-current" /> Present
         </button>

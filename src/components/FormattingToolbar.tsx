@@ -197,9 +197,9 @@ export const FormattingToolbar: React.FC<FormattingToolbarProps> = ({
     return (
       <div
         ref={toolbarRef}
-        className="no-print border-b border-[var(--ide-border)] bg-[var(--ide-bg-shell)] px-2.5 py-1"
+        className="no-print border-b border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] px-2.5 py-1"
       >
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-1 rounded-full border border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] px-3 py-0.5 text-[11.5px]">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-1 text-[11.5px]">
           {focusMode && (
             <>
               <button
@@ -279,9 +279,9 @@ export const FormattingToolbar: React.FC<FormattingToolbarProps> = ({
     <div
       ref={toolbarRef}
       data-testid="docs-toolbar"
-      className="no-print relative z-50 select-none border-b border-[var(--ide-border)] bg-[var(--ide-bg-shell)] px-2.5 py-1"
+      className="no-print relative z-50 select-none border-b border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] px-2.5 py-1"
     >
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-0.5 rounded-full border border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] px-2.5 py-0.5">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-0.5">
         {focusMode && (
           <>
             <button

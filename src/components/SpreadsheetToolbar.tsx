@@ -214,9 +214,9 @@ export const SpreadsheetToolbar: React.FC<SpreadsheetToolbarProps> = ({
     <div
       ref={toolbarRef}
       data-testid="spreadsheet-toolbar"
-      className="no-print relative z-50 select-none border-b border-[var(--ide-border)] bg-[var(--ide-bg-shell)] px-2.5 py-1"
+      className="no-print relative z-50 select-none border-b border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] px-2.5 py-1"
     >
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-0.5 rounded-full border border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] px-2.5 py-0.5">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-0.5">
         {/* Search, Undo, Redo, Print, Paint Format, Zoom */}
         <button type="button" onClick={onOpenFind} title="Cari dalam sheet (Ctrl+F)" className={btnCls()}>
           <Search className="h-3.5 w-3.5" />
