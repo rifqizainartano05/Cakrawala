@@ -197,6 +197,9 @@ export interface EditActivityEntry {
 
 export interface DocumentTask {
   id: string;
+  assignee?: string;
+  assigneeEmail?: string;
+  assigneeColor?: string;
   time: string;
   day: number;
   month: number;

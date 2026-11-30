@@ -59,7 +59,11 @@ interface InspectorSidebarProps {
   onDeleteComment: (commentId: string) => void;
   hasTaskLinkAccess: boolean;
   isOwnerSession: boolean;
+  onOpenCollaborate?: () => void;
   onAddTask: (task: {
+    assignee: string;
+    assigneeEmail?: string;
+    assigneeColor?: string;
     time: string;
     day: number;
     month: number;
@@ -109,6 +113,7 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
   onDeleteComment,
   hasTaskLinkAccess,
   isOwnerSession,
+  onOpenCollaborate,
   onAddTask,
   onToggleTaskComplete,
   onDeleteTask,
@@ -119,7 +124,12 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
   const [newCommentText, setNewCommentText] = useState('');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
+  const collaborators = doc.share?.collaborators || [];
+  const defaultAssignee =
+    collaborators.find((c) => c.role !== 'owner') || collaborators[0];
+
   const nowInit = new Date();
+  const [taskAssigneeId, setTaskAssigneeId] = useState<string>(defaultAssignee?.id || '');
   const [taskTime, setTaskTime] = useState<string>(
     `${String(nowInit.getHours()).padStart(2, '0')}:${String(nowInit.getMinutes()).padStart(2, '0')}`
   );
@@ -138,6 +148,9 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
   const tasksList = doc.tasks || [];
   const openTasksCount = tasksList.filter((t) => !t.completed).length;
 
+  const resolvedAssignee =
+    collaborators.find((c) => c.id === taskAssigneeId) || defaultAssignee;
+
   const handleSubmitTask = (e: React.FormEvent) => {
     e.preventDefault();
     if (!hasTaskLinkAccess) return;
@@ -152,6 +165,9 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
     const safeTime = /^\d{2}:\d{2}$/.test(taskTime) ? taskTime : '09:00';
     setTaskError('');
     onAddTask({
+      assignee: resolvedAssignee?.name || 'Pemegang Link',
+      assigneeEmail: resolvedAssignee?.email,
+      assigneeColor: resolvedAssignee?.avatarColor,
       time: safeTime,
       day: safeDay,
       month: safeMonth,
@@ -973,7 +989,7 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                 Penugasan (Khusus Pemegang Link)
               </div>
               <div className="text-[10.5px] text-[var(--ide-text-muted)]">
-                Jam, tanggal, bulan, tahun &amp; keterangan
+                Kepada, jam, tanggal, bulan, tahun &amp; keterangan
               </div>
             </div>
             <span className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--ide-accent)]">
@@ -1049,6 +1065,45 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                   data-testid="task-create-form"
                   className="space-y-2 rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/60 p-2.5"
                 >
+                  <div>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label className="text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
+                        Kepada (Collaboration)
+                      </label>
+                      {isOwnerSession && onOpenCollaborate && (
+                        <button
+                          type="button"
+                          onClick={onOpenCollaborate}
+                          className="text-[10px] font-medium text-[var(--ide-accent)] hover:underline"
+                        >
+                          + Tambah anggota
+                        </button>
+                      )}
+                    </div>
+                    <select
+                      data-testid="task-input-assignee"
+                      value={resolvedAssignee?.id || ''}
+                      onChange={(e) => setTaskAssigneeId(e.target.value)}
+                      className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                    >
+                      {collaborators.map((person) => {
+                        const roleTag =
+                          person.role === 'owner'
+                            ? 'Owner'
+                            : person.role === 'editor'
+                            ? 'Editor'
+                            : person.role === 'commenter'
+                            ? 'Commenter'
+                            : 'Viewer';
+                        return (
+                          <option key={person.id} value={person.id}>
+                            {person.name} ({roleTag})
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
@@ -1184,6 +1239,17 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                           <div className="mt-1 font-mono text-[10.5px] font-semibold text-[var(--ide-accent)]">
                             {task.time} · {task.day} {monthLabel} {task.year}
                           </div>
+                          {task.assignee && (
+                            <div className="mt-1 flex items-center gap-1.5 text-[10.5px] text-[var(--ide-text-secondary)]">
+                              <span
+                                style={{ backgroundColor: task.assigneeColor || '#2563EB' }}
+                                className="inline-block h-2 w-2 shrink-0 rounded-full"
+                              />
+                              <span>
+                                Kepada: <strong className="font-medium text-[var(--ide-text)]">{task.assignee}</strong>
+                              </span>
+                            </div>
+                          )}
                           <div className="mt-0.5 text-[10px] text-[var(--ide-text-muted)]">
                             Oleh {task.author}
                           </div>

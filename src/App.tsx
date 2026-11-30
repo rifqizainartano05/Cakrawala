@@ -339,6 +339,11 @@ export function App() {
   activeDocIdRef.current = activeDoc.id;
   const documentsRef = useRef(documents);
   documentsRef.current = documents;
+  const bandFocusKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!activeBandEdit) bandFocusKeyRef.current = null;
+  }, [activeBandEdit]);
 
   type TimelineUndoEntry =
     | { kind: 'editor' }
@@ -727,8 +732,28 @@ export function App() {
     const maxBandH = Math.round(136 * scaleFactor);
     const computeBandH = (marginPx: number) =>
       Math.max(minBandH, Math.min(maxBandH, Math.round(Math.max(marginPx * 0.96, minH * 0.082))));
-    const hBandH = computeBandH(baseTop);
-    const fBandH = computeBandH(baseBottom);
+
+    const hf = activeDoc.headerFooter;
+    const hLines = Math.max(
+      resolveUnifiedBand(hf, 'header', 1).text.split('\n').length,
+      hf.differentFirstPage ? (hf.headerText || '').split('\n').length : 1
+    );
+    const fLines = Math.max(
+      resolveUnifiedBand(hf, 'footer', 1).text.split('\n').length,
+      hf.differentFirstPage ? (hf.footerText || '').split('\n').length : 1
+    );
+    const bandFontEst = Math.max(11, Math.min(14, Math.round(11.5 * scaleFactor)));
+    const bandLineEst = Math.round(bandFontEst * 1.45);
+    const bandExtraPad = Math.round(32 * scaleFactor);
+
+    const hBandH = Math.max(
+      computeBandH(baseTop),
+      hLines > 1 ? hLines * bandLineEst + bandExtraPad : 0
+    );
+    const fBandH = Math.max(
+      computeBandH(baseBottom),
+      fLines > 1 ? fLines * bandLineEst + bandExtraPad : 0
+    );
 
     if (isPpt) {
       return {
@@ -2500,6 +2525,9 @@ export function App() {
     const bandPadR = Math.min(padRight, Math.max(12, Math.round(paperWidthPx * 0.18)));
     const bandMinHeightPx = pos === 'header' ? headerBandHeightPx : footerBandHeightPx;
     const bandFontPx = Math.max(11, Math.min(14, Math.round(11.5 * scale)));
+    const bandLinePx = Math.round(bandFontPx * 1.45);
+    const bandEdgeOffsetPx = Math.round(16 * scale);
+    const bandLines = Math.max(1, bandText.split('\n').length);
 
     const bandLabel = isFirstPageDiff
       ? pos === 'header'
@@ -2510,27 +2538,9 @@ export function App() {
       : 'Footer';
 
     if (!isActiveBand) {
-      const renderSideText = (side: HeaderFooterAlignment) => {
-        const hasTextHere = bandText.trim().length > 0 && bandAlign === side;
-        const hasNumHere = Boolean(numStr && numAlign === side);
-        if (!hasTextHere && !hasNumHere) return null;
-        return (
-          <>
-            {hasNumHere && side === 'right' && (
-              <span className="shrink-0 font-mono">{numStr}</span>
-            )}
-            {hasTextHere && <span className="truncate">{bandText}</span>}
-            {hasNumHere && side !== 'right' && (
-              <span className="shrink-0 font-mono">{numStr}</span>
-            )}
-          </>
-        );
-      };
-
-      const idleHeight = hasAnyVisible
-        ? bandMinHeightPx
-        : Math.max(24, (pos === 'header' ? padTop : padBottom) - 10);
-      const idleEdgeOffsetPx = Math.round(18 * scale);
+      const displayText = bandText.trim().length > 0
+        ? (bandText.endsWith('\n') ? `${bandText}\u200B` : bandText)
+        : '';
 
       return (
         <div
@@ -2542,32 +2552,56 @@ export function App() {
             paddingLeft: `${bandPadL}px`,
             paddingRight: `${bandPadR}px`,
             ...(pos === 'header'
-              ? { paddingBottom: `${idleEdgeOffsetPx}px` }
-              : { paddingTop: `${idleEdgeOffsetPx}px` }),
-            minHeight: `${idleHeight}px`,
+              ? { paddingBottom: `${bandEdgeOffsetPx}px` }
+              : { paddingTop: `${bandEdgeOffsetPx}px` }),
+            minHeight: `${bandMinHeightPx}px`,
             fontSize: `${bandFontPx}px`,
           }}
-          className={`flex w-full justify-between gap-3 ${
+          className={`flex w-full gap-2 ${
             pos === 'header' ? 'items-end' : 'items-start'
           } ${hasAnyVisible ? '' : 'no-print'} ${
             isEditable ? 'pointer-events-auto cursor-text' : 'select-none'
           }`}
         >
-          <span className="paper-band-input flex min-w-0 flex-1 items-center justify-start gap-1.5 text-left truncate">
-            {renderSideText('left')}
+          {numStr && numAlign === 'left' && (
+            <span
+              style={{ lineHeight: `${bandLinePx}px` }}
+              className="paper-band-input inline-flex shrink-0 items-center font-mono"
+            >
+              {numStr}
+            </span>
+          )}
+          <span
+            style={{
+              lineHeight: `${bandLinePx}px`,
+              minHeight: `${bandLines * bandLinePx}px`,
+            }}
+            className={`paper-band-input w-full min-w-0 flex-1 whitespace-pre-wrap break-words ${
+              bandAlign === 'left'
+                ? 'text-left'
+                : bandAlign === 'center'
+                ? 'text-center'
+                : 'text-right'
+            }`}
+          >
+            {displayText || (numStr && numAlign === 'center' ? (
+              <span className="font-mono">{numStr}</span>
+            ) : null)}
           </span>
-          <span className="paper-band-input flex min-w-0 flex-1 items-center justify-center gap-1.5 text-center truncate">
-            {renderSideText('center')}
-          </span>
-          <span className="paper-band-input flex min-w-0 flex-1 items-center justify-end gap-1.5 text-right truncate">
-            {renderSideText('right')}
-          </span>
+          {numStr && numAlign === 'right' && (
+            <span
+              style={{ lineHeight: `${bandLinePx}px` }}
+              className="paper-band-input inline-flex shrink-0 items-center font-mono"
+            >
+              {numStr}
+            </span>
+          )}
         </div>
       );
     }
 
     const pageSurfaceBg = darkPaper ? '#1c1e24' : activeDoc.pageSetup.pageColor || '#FFFFFF';
-    const activeEdgeOffsetPx = Math.round(14 * scale);
+    const focusKey = `${pos}-${pageNum}`;
 
     const inputRow = (
       <div
@@ -2575,30 +2609,50 @@ export function App() {
           paddingLeft: `${bandPadL}px`,
           paddingRight: `${bandPadR}px`,
           ...(pos === 'header'
-            ? { paddingBottom: `${activeEdgeOffsetPx}px` }
-            : { paddingTop: `${activeEdgeOffsetPx}px` }),
+            ? { paddingBottom: `${bandEdgeOffsetPx}px` }
+            : { paddingTop: `${bandEdgeOffsetPx}px` }),
           minHeight: `${bandMinHeightPx}px`,
           backgroundColor: pageSurfaceBg,
         }}
         className={`flex w-full gap-2 ${pos === 'header' ? 'items-end' : 'items-start'}`}
       >
         {numStr && numAlign === 'left' && (
-          <span style={{ fontSize: `${bandFontPx}px` }} className="paper-band-input inline-flex h-7 shrink-0 items-center font-mono">
+          <span
+            style={{ fontSize: `${bandFontPx}px`, lineHeight: `${bandLinePx}px` }}
+            className="paper-band-input inline-flex shrink-0 items-center font-mono"
+          >
             {numStr}
           </span>
         )}
-        <input
-          key={`${pos}-${pageNum}`}
-          type="text"
-          autoFocus
+        <textarea
+          key={focusKey}
+          ref={(el) => {
+            if (el && bandFocusKeyRef.current !== focusKey) {
+              bandFocusKeyRef.current = focusKey;
+              el.focus({ preventScroll: true });
+              const len = el.value.length;
+              el.setSelectionRange(len, len);
+            }
+          }}
+          rows={bandLines}
           value={bandText}
           data-band-pos={pos}
           data-band-align={bandAlign}
           aria-label={`${pos} teks`}
           placeholder={pos === 'header' ? 'Ketik teks header…' : 'Ketik teks footer…'}
           onChange={(e) => updateHeaderFooterText(pos, e.target.value, pageNum)}
-          style={{ fontSize: `${bandFontPx}px` }}
-          className={`paper-band-input h-7 w-full min-w-0 flex-1 border-0 bg-transparent px-1 outline-none placeholder:text-slate-400/80 ${
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              setActiveBandEdit(null);
+              setBandOptionsOpen(false);
+            }
+          }}
+          style={{
+            fontSize: `${bandFontPx}px`,
+            lineHeight: `${bandLinePx}px`,
+            height: `${bandLines * bandLinePx}px`,
+          }}
+          className={`paper-band-input m-0 w-full min-w-0 flex-1 resize-none overflow-hidden border-0 bg-transparent p-0 outline-none placeholder:text-slate-400/80 ${
             bandAlign === 'left'
               ? 'text-left'
               : bandAlign === 'center'
@@ -2607,7 +2661,10 @@ export function App() {
           }`}
         />
         {numStr && numAlign !== 'left' && (
-          <span style={{ fontSize: `${bandFontPx}px` }} className="paper-band-input inline-flex h-7 shrink-0 items-center font-mono">
+          <span
+            style={{ fontSize: `${bandFontPx}px`, lineHeight: `${bandLinePx}px` }}
+            className="paper-band-input inline-flex shrink-0 items-center font-mono"
+          >
             {numStr}
           </span>
         )}
@@ -3433,10 +3490,14 @@ export function App() {
               }}
               hasTaskLinkAccess={hasTaskLinkAccess}
               isOwnerSession={!sharedAccessLock}
+              onOpenCollaborate={() => !sharedAccessLock && setShareOpen(true)}
               onAddTask={(input) => {
                 const profile = getLocalUserProfile();
                 const entry: DocumentTask = {
                   id: generateId('task'),
+                  assignee: input.assignee,
+                  assigneeEmail: input.assigneeEmail,
+                  assigneeColor: input.assigneeColor,
                   time: input.time,
                   day: input.day,
                   month: input.month,
