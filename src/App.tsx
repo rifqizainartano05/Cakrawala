@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import type { JSONContent } from '@tiptap/core';
-import { ChevronDown, ExternalLink, Link2Off, Lock, Pencil } from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ExternalLink, Link2Off, Lock, Pencil } from 'lucide-react';
 
 import { createEditorExtensions } from './editor/createExtensions';
 
@@ -712,8 +712,8 @@ export function App() {
     const baseTop = Math.round(activeDoc.pageSetup.margins.top * 96 * scaleFactor);
     const baseBottom = Math.round(activeDoc.pageSetup.margins.bottom * 96 * scaleFactor);
 
-    const hBandH = Math.max(52, Math.min(92, Math.round(Math.max(baseTop * 0.85, minH * 0.052))));
-    const fBandH = Math.max(52, Math.min(92, Math.round(Math.max(baseBottom * 0.85, minH * 0.052))));
+    const hBandH = Math.max(84, Math.min(132, Math.round(Math.max(baseTop * 0.94, minH * 0.08))));
+    const fBandH = Math.max(84, Math.min(132, Math.round(Math.max(baseBottom * 0.94, minH * 0.08))));
 
     if (isPpt) {
       return {
@@ -735,10 +735,9 @@ export function App() {
     const isEditFooter = mode === 'editing' && activeBandEdit?.pos === 'footer';
     const footerVisibleOrEditing = hasFooterTxt || hasFooterNum || hf.showFooter || isEditFooter;
 
+    // Starting body text sits cleanly at the Header bar boundary (~96px on Normal 1in margin), shifting gracefully if Header bar opens
     const computedTop = headerVisibleOrEditing
       ? Math.max(baseTop, hBandH + (isEditHeader ? 42 : 12))
-      : activeDoc.pageSetup.marginPreset === 'normal'
-      ? Math.round(22 * scaleFactor)
       : baseTop;
     const computedBottom = footerVisibleOrEditing
       ? Math.max(baseBottom, fBandH + (isEditFooter ? 42 : 12))
@@ -2502,7 +2501,9 @@ export function App() {
         );
       };
 
-      const idleHeight = hasAnyVisible ? bandMinHeightPx : 18;
+      const idleHeight = hasAnyVisible
+        ? bandMinHeightPx
+        : Math.max(24, (pos === 'header' ? padTop : padBottom) - 10);
 
       return (
         <div
@@ -2513,8 +2514,6 @@ export function App() {
           style={{
             paddingLeft: `${bandPadL}px`,
             paddingRight: `${bandPadR}px`,
-            paddingTop: hasAnyVisible && pos === 'header' ? '8px' : '0px',
-            paddingBottom: hasAnyVisible && pos === 'footer' ? '8px' : '0px',
             minHeight: `${idleHeight}px`,
             fontSize: `${bandFontPx}px`,
           }}
@@ -2542,12 +2541,10 @@ export function App() {
         style={{
           paddingLeft: `${bandPadL}px`,
           paddingRight: `${bandPadR}px`,
-          paddingTop: pos === 'header' ? '8px' : '0px',
-          paddingBottom: pos === 'footer' ? '8px' : '0px',
           minHeight: `${bandMinHeightPx}px`,
           backgroundColor: pageSurfaceBg,
         }}
-        className="flex w-full items-center gap-2"
+        className="flex w-full items-center gap-2 py-3"
       >
         {numStr && numAlign === 'left' && (
           <span style={{ fontSize: `${bandFontPx}px` }} className="paper-band-input shrink-0 font-mono">
@@ -2565,7 +2562,7 @@ export function App() {
           placeholder={pos === 'header' ? 'Ketik teks header…' : 'Ketik teks footer…'}
           onChange={(e) => updateHeaderFooterText(pos, e.target.value, pageNum)}
           style={{ fontSize: `${bandFontPx}px` }}
-          className={`paper-band-input h-8 w-full min-w-0 flex-1 border-0 bg-transparent px-1 outline-none placeholder:text-slate-400/80 ${
+          className={`paper-band-input h-9 w-full min-w-0 flex-1 border-0 bg-transparent px-1 outline-none placeholder:text-slate-400/80 ${
             bandAlign === 'left'
               ? 'text-left'
               : bandAlign === 'center'
@@ -2591,35 +2588,37 @@ export function App() {
       >
         <div className="flex items-center gap-2.5">
           <span className="font-semibold">{bandLabel}</span>
+        </div>
+        <div className="flex items-center gap-3.5">
           <div
-            title="Geser posisi teks ke Kiri, Tengah, atau Kanan"
-            className="inline-flex rounded border border-slate-300/80 bg-white/80 p-0.5 text-[10px]"
+            title="Geser posisi teks (Kiri / Tengah / Kanan)"
+            className="inline-flex items-center rounded border border-slate-300/80 bg-white/80 p-0.5"
           >
             {(
               [
-                { id: 'left', label: 'Kiri' },
-                { id: 'center', label: 'Tengah' },
-                { id: 'right', label: 'Kanan' },
+                { id: 'left', label: 'Rata kiri', icon: <AlignLeft className="h-3 w-3" /> },
+                { id: 'center', label: 'Tengah', icon: <AlignCenter className="h-3 w-3" /> },
+                { id: 'right', label: 'Rata kanan', icon: <AlignRight className="h-3 w-3" /> },
               ] as const
             ).map((s) => (
               <button
                 key={s.id}
                 type="button"
+                title={s.label}
+                aria-label={s.label}
                 data-testid={`band-align-${s.id}`}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => updateHeaderFooterAlign(pos, s.id, pageNum)}
-                className={`rounded px-2 py-0.5 transition ${
+                className={`inline-flex h-5 w-5 items-center justify-center rounded transition ${
                   bandAlign === s.id
-                    ? 'bg-[#1a73e8] font-medium text-white'
+                    ? 'bg-[#1a73e8] text-white'
                     : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                {s.label}
+                {s.icon}
               </button>
             ))}
           </div>
-        </div>
-        <div className="flex items-center gap-3.5">
           <label className="flex cursor-pointer items-center gap-1.5 select-none">
             <input
               type="checkbox"

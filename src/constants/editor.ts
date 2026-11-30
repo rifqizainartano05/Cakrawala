@@ -373,8 +373,8 @@ export function resolveOrientedDimensions(pageSetup: PageSetup): {
 
 export const MARGIN_PRESETS: Record<Exclude<MarginPreset, 'custom'>, { label: string; margins: MarginsConfig }> = {
   normal: {
-    label: 'Normal (Compact)',
-    margins: { top: 0.55, right: 0.75, bottom: 0.65, left: 0.75 },
+    label: 'Normal (1 in)',
+    margins: { top: 1, right: 0.9, bottom: 1, left: 0.9 },
   },
   narrow: {
     label: 'Narrow (0.5 in)',
@@ -397,7 +397,7 @@ export const DEFAULT_PAGE_SETUP: PageSetup = {
   paperSize: 'a4',
   orientation: 'portrait',
   marginPreset: 'normal',
-  margins: { top: 0.55, right: 0.75, bottom: 0.65, left: 0.75 },
+  margins: { top: 1, right: 0.9, bottom: 1, left: 0.9 },
   pageColor: '#FFFFFF',
   pageless: false,
   columns: 1,
