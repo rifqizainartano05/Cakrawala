@@ -93,7 +93,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
                       pageSetup.paperSize === 'custom'
                         ? ` (${resolvePaperDimensions(pageSetup).sublabel})`
                         : ''
-                    } · ~${stats.estimatedPages}p`}
+                    }`}
               </span>
             </button>
 

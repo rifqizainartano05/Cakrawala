@@ -711,8 +711,10 @@ export function App() {
     const baseTop = Math.round(activeDoc.pageSetup.margins.top * 96 * scaleFactor);
     const baseBottom = Math.round(activeDoc.pageSetup.margins.bottom * 96 * scaleFactor);
 
-    const hBandH = Math.max(84, Math.min(132, Math.round(Math.max(baseTop * 0.94, minH * 0.08))));
-    const fBandH = Math.max(84, Math.min(132, Math.round(Math.max(baseBottom * 0.94, minH * 0.08))));
+    const minBandH = Math.round(96 * scaleFactor);
+    const maxBandH = Math.round(136 * scaleFactor);
+    const hBandH = Math.max(minBandH, Math.min(maxBandH, Math.round(Math.max(baseTop * 0.96, minH * 0.085))));
+    const fBandH = Math.max(Math.round(84 * scaleFactor), Math.min(maxBandH, Math.round(Math.max(baseBottom * 0.94, minH * 0.08))));
 
     if (isPpt) {
       return {
@@ -724,17 +726,15 @@ export function App() {
     }
 
     const hf = activeDoc.headerFooter;
-    const hasHeaderTxt = Boolean(resolveUnifiedBand(hf, 'header', 1).text.trim());
-    const hasHeaderNum = Boolean(hf.showPageNumbers && hf.pageNumberPosition === 'header');
-    const hasPermanentHeader = hasHeaderTxt || hasHeaderNum || hf.showHeader;
-
     const hasFooterTxt = Boolean(resolveUnifiedBand(hf, 'footer', 1).text.trim());
     const hasFooterNum = Boolean(hf.showPageNumbers && hf.pageNumberPosition === 'footer');
     const hasPermanentFooter = hasFooterTxt || hasFooterNum || hf.showFooter;
 
-    // Keep body starting position fixed behind the Header bar line (~96px on Normal 1in margin),
-    // so opening the Header bar overlays that spot instead of shifting body text up/down.
-    const computedTop = hasPermanentHeader ? Math.max(baseTop, hBandH + 8) : baseTop;
+    // Anchor body text squarely behind the center of the Header strip (hBandH .. hBandH+40),
+    // keeping it comfortably below the top border when closed and cleanly covered when Header opens.
+    const anchorBehindHeaderBar =
+      activeDoc.pageSetup.margins.top <= 0 ? 0 : hBandH + Math.round(14 * scaleFactor);
+    const computedTop = Math.max(baseTop, anchorBehindHeaderBar);
     const computedBottom = hasPermanentFooter ? Math.max(baseBottom, fBandH + 8) : baseBottom;
 
     return {
