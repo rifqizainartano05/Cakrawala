@@ -1,18 +1,22 @@
 import React from 'react';
 import {
-  BarChart3,
   FileText,
+  Layers,
   Maximize2,
   Minus,
   Plus,
+  Presentation,
   Ruler,
   SpellCheck,
 } from 'lucide-react';
 import { resolvePaperDimensions } from '../constants/editor';
-import type { DocumentStats, EditorMode, PageSetup } from '../types/document';
+import type { DocumentKind, DocumentStats, EditorMode, PageSetup } from '../types/document';
 
 interface StatusBarProps {
   isWelcomeActive: boolean;
+  docKind?: DocumentKind;
+  aspectRatio?: '16:9' | '4:3';
+  slideCount?: number;
   stats: DocumentStats;
   pageSetup: PageSetup;
   mode: EditorMode;
@@ -32,6 +36,9 @@ interface StatusBarProps {
 
 export const StatusBar: React.FC<StatusBarProps> = ({
   isWelcomeActive,
+  docKind = 'document',
+  aspectRatio = '16:9',
+  slideCount,
   stats,
   pageSetup,
   mode,
@@ -65,15 +72,28 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           {modeText}
         </span>
 
-        {/* Statistik Summary */}
+        {/* Slide / Halaman & AI Panel Toggle */}
         <button
           type="button"
+          data-testid="status-bar-panel-toggle-btn"
           onClick={onToggleBottomPanel}
-          title="Buka Panel Statistik Teks (Ctrl+J)"
+          title={
+            !isWelcomeActive && docKind === 'presentation'
+              ? 'Buka Daftar Slide & Generate AI (Ctrl+J)'
+              : 'Buka Panel Halaman & AI (Ctrl+J)'
+          }
           className="flex h-full items-center gap-1.5 px-2.5 font-mono text-[10.5px] transition hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
         >
-          <BarChart3 className="h-3 w-3 text-[var(--ide-accent)]" />
-          <span>Statistik</span>
+          {!isWelcomeActive && docKind === 'presentation' ? (
+            <Presentation className="h-3 w-3 text-[var(--ide-accent)]" />
+          ) : (
+            <Layers className="h-3 w-3 text-[var(--ide-accent)]" />
+          )}
+          <span>
+            {!isWelcomeActive && docKind === 'presentation'
+              ? `Slide (${slideCount ?? 1})`
+              : 'Halaman & AI'}
+          </span>
         </button>
 
         {!isWelcomeActive && (
@@ -82,18 +102,28 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             <button
               type="button"
               onClick={onTogglePageless}
-              title="Toggle Paged / Pageless layout"
+              title={
+                docKind === 'presentation'
+                  ? `Rasio Slide ${aspectRatio}`
+                  : 'Toggle Paged / Pageless layout'
+              }
               className="inline-flex h-full items-center gap-1 px-2.5 transition hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
             >
-              <FileText className="h-3 w-3 text-[var(--ide-text-muted)]" />
+              {docKind === 'presentation' ? (
+                <Presentation className="h-3 w-3 text-[var(--ide-text-muted)]" />
+              ) : (
+                <FileText className="h-3 w-3 text-[var(--ide-text-muted)]" />
+              )}
               <span className="font-mono text-[10.5px]">
-                {pageSetup.pageless
-                  ? 'Pageless'
-                  : `${resolvePaperDimensions(pageSetup).label}${
-                      pageSetup.paperSize === 'custom'
-                        ? ` (${resolvePaperDimensions(pageSetup).sublabel})`
-                        : ''
-                    }`}
+                {docKind === 'presentation'
+                  ? `Slides ${aspectRatio}`
+                  : pageSetup.pageless
+                    ? 'Pageless'
+                    : `${resolvePaperDimensions(pageSetup).label}${
+                        pageSetup.paperSize === 'custom'
+                          ? ` (${resolvePaperDimensions(pageSetup).sublabel})`
+                          : ''
+                      }`}
               </span>
             </button>
 

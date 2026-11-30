@@ -33,7 +33,7 @@ export function setStoredGroqApiKey(key: string): void {
 }
 
 interface AiBlock {
-  type: 'heading' | 'paragraph' | 'bulletList' | 'orderedList' | 'hr' | 'table';
+  type: 'heading' | 'paragraph' | 'bulletList' | 'orderedList' | 'hr' | 'table' | 'pageBreak';
   level?: number;
   align?: 'left' | 'center' | 'right';
   text?: string;
@@ -77,6 +77,11 @@ function blueprintToTipTapDoc(blocks: AiBlock[], atsMode: boolean): JSONContent 
 
   for (const blk of blocks) {
     if (!blk || !blk.type) continue;
+
+    if (blk.type === 'pageBreak') {
+      content.push({ type: 'pageBreak' });
+      continue;
+    }
 
     if (blk.type === 'hr') {
       content.push({ type: 'horizontalRule' });
@@ -168,15 +173,24 @@ export async function generateTemplateWithGroq({
     throw new Error('Masukkan Groq API Key terlebih dahulu (console.groq.com).');
   }
 
-  const isResume = template.id === 'resume' || atsOptimized;
+  const isResume = template.id === 'resume' || (atsOptimized && template.docKind !== 'presentation');
+  const isSlides = template.docKind === 'presentation';
 
   const systemPrompt = [
     'You are an expert executive document writer and certified ATS (Applicant Tracking System) resume specialist.',
     'Respond ONLY with valid JSON matching this exact TypeScript schema:',
-    '{ "title": string, "blocks": Array<{ "type": "heading"|"paragraph"|"bulletList"|"orderedList"|"hr"|"table", "level"?: 1|2|3|4, "align"?: "left"|"center"|"right", "text"?: string, "items"?: string[], "rows"?: string[][] }> }',
+    '{ "title": string, "blocks": Array<{ "type": "heading"|"paragraph"|"bulletList"|"orderedList"|"hr"|"table"|"pageBreak", "level"?: 1|2|3|4, "align"?: "left"|"center"|"right", "text"?: string, "items"?: string[], "rows"?: string[][] }> }',
     `Write entirely in ${language}.`,
     'You may wrap key labels inside text or bullet items with **bold** markers.',
-    isResume
+    isSlides
+      ? [
+          'CRITICAL PRESENTATION SLIDES RULES:',
+          '- Generate a complete multi-slide presentation deck (5 to 7 slides from Slide 1 Title through Conclusion).',
+          '- Separate EVERY slide using a {"type": "pageBreak"} block between slides.',
+          '- Start each slide with a concise heading level 1 ("Slide 1 — ...") or topic title followed by concise bulletList points (3–5 short impactful points per slide).',
+          '- Do not write walls of text; keep every slide presentation-ready and scannable.',
+        ].join('\n')
+      : isResume
       ? [
           'CRITICAL ATS FORMATTING RULES:',
           '- Strictly SINGLE-COLUMN linear layout only. NEVER output "table" blocks in ATS documents.',

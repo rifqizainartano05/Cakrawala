@@ -495,7 +495,7 @@ export const ShortcutsDialog: React.FC<{
         ['Command Palette', 'Ctrl + Shift + P'],
         ['Search Across Workspace', 'Ctrl + Shift + F'],
         ['Toggle Primary Sidebar', 'Ctrl + Shift + B'],
-        ['Buka / Tutup Panel Statistik', 'Ctrl + J'],
+        ['Buka / Tutup Panel Slide & AI', 'Ctrl + J'],
         ['Workbench Settings', 'Ctrl + ,'],
         ['Close Active Tab', 'Alt + W'],
       ],

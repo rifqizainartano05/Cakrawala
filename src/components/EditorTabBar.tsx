@@ -312,9 +312,11 @@ export const EditorTabBar: React.FC<EditorTabBarProps> = ({
               disabled={!canEdit}
               className="rounded px-1.5 py-0.5 transition hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)] disabled:hover:bg-transparent"
             >
-              {activeDoc.pageSetup.pageless
-                ? 'Pageless'
-                : `${paperDims.label} · ${activeDoc.pageSetup.orientation}`}
+              {activeDoc.docKind === 'presentation'
+                ? `Slides ${activeDoc.presentationMeta?.aspectRatio || '16:9'}`
+                : activeDoc.pageSetup.pageless
+                  ? 'Pageless'
+                  : `${paperDims.label} · ${activeDoc.pageSetup.orientation}`}
             </button>
             <span className="opacity-40">|</span>
             <span>{zoom}%</span>

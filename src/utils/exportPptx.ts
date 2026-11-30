@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import type { JSONContent } from '@tiptap/core';
+import { resolveOrientedDimensions } from '../constants/editor';
 import type { DocumentRecord, SpreadsheetData } from '../types/document';
 import { sanitizeFilename, triggerDownload } from './exportFormats';
 import { extractPlainTextFromJson } from './storage';
@@ -179,6 +180,10 @@ export async function exportAsPptx(doc: DocumentRecord): Promise<void> {
     .map((_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 2}"/>`)
     .join('\n    ');
 
+  const dims = resolveOrientedDimensions(doc.pageSetup);
+  const sldCx = Math.round(dims.widthIn * 914400);
+  const sldCy = Math.round(dims.heightIn * 914400);
+
   zip.file(
     'ppt/presentation.xml',
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -189,7 +194,7 @@ export async function exportAsPptx(doc: DocumentRecord): Promise<void> {
   <p:sldIdLst>
     ${sldIdLst}
   </p:sldIdLst>
-  <p:sldSz cx="12192000" cy="6858000"/>
+  <p:sldSz cx="${sldCx}" cy="${sldCy}"/>
   <p:notesSz cx="6858000" cy="9144000"/>
 </p:presentation>`
   );

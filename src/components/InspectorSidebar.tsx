@@ -269,37 +269,80 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
       {panel === 'inspector' && (
         <div className="flex-1 space-y-4 overflow-y-auto p-3 text-[11.5px]">
           {/* Telemetry Block */}
-          <div className="rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/50 p-2.5">
-            <div className="mb-2 text-[10px] font-semibold tracking-[0.06em] text-[var(--ide-text-muted)] uppercase">
-              Telemetry
-            </div>
-            <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
-              <div className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-1.5">
-                <div className="text-[9.5px] text-[var(--ide-text-muted)]">WORDS</div>
-                <div className="mt-0.5 text-[13px] font-semibold text-[var(--ide-text)]">
-                  {stats.words.toLocaleString()}
+          {(() => {
+            const avgWords =
+              stats.sentences > 0 ? Math.round((stats.words / stats.sentences) * 10) / 10 : 0;
+            let headingsCount = 0;
+            let tablesCount = 0;
+            let imagesCount = 0;
+            const walkContent = (nodes?: typeof doc.content.content) => {
+              if (!Array.isArray(nodes)) return;
+              for (const n of nodes) {
+                if (n.type === 'heading') headingsCount += 1;
+                else if (n.type === 'table') tablesCount += 1;
+                else if (n.type === 'image') imagesCount += 1;
+                if (Array.isArray(n.content)) walkContent(n.content);
+              }
+            };
+            walkContent(doc.content?.content);
+            return (
+              <div
+                data-testid="inspector-telemetry-card"
+                className="rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/50 p-2.5"
+              >
+                <div className="mb-2 text-[10px] font-semibold tracking-[0.06em] text-[var(--ide-text-muted)] uppercase">
+                  Telemetry
+                </div>
+                <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
+                  <div className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-1.5">
+                    <div className="text-[9.5px] text-[var(--ide-text-muted)]">JUMLAH KATA</div>
+                    <div className="mt-0.5 text-[13px] font-semibold text-[var(--ide-text)]">
+                      {stats.words.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-1.5">
+                    <div className="text-[9.5px] text-[var(--ide-text-muted)]">PARAGRAF</div>
+                    <div className="mt-0.5 text-[13px] font-semibold text-[var(--ide-text)]">
+                      {stats.paragraphs.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-1.5">
+                    <div className="text-[9.5px] text-[var(--ide-text-muted)]">KARAKTER (CHAR)</div>
+                    <div className="mt-0.5 text-[13px] font-semibold text-[var(--ide-text)]">
+                      {stats.characters.toLocaleString()}
+                    </div>
+                    <div className="text-[9px] text-[var(--ide-text-muted)]">
+                      {stats.charactersNoSpaces.toLocaleString()} tanpa spasi
+                    </div>
+                  </div>
+                  <div className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-1.5">
+                    <div className="text-[9.5px] text-[var(--ide-text-muted)]">KALIMAT</div>
+                    <div className="mt-0.5 text-[13px] font-semibold text-[var(--ide-text)]">
+                      {stats.sentences.toLocaleString()}
+                    </div>
+                    <div className="text-[9px] text-[var(--ide-text-muted)]">
+                      rata-rata {avgWords} kata
+                    </div>
+                  </div>
+                  <div className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-1.5">
+                    <div className="text-[9.5px] text-[var(--ide-text-muted)]">HEADING & TABEL</div>
+                    <div className="mt-0.5 text-[12px] font-semibold whitespace-nowrap text-[var(--ide-text)]">
+                      {headingsCount} head · {tablesCount} tbl
+                    </div>
+                    <div className="text-[9px] text-[var(--ide-text-muted)]">
+                      {imagesCount} gambar · {stats.estimatedPages} hal
+                    </div>
+                  </div>
+                  <div className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-1.5">
+                    <div className="text-[9.5px] text-[var(--ide-text-muted)]">WAKTU BACA</div>
+                    <div className="mt-0.5 text-[13px] font-semibold text-[var(--ide-text)]">
+                      {stats.readingTimeMinutes} mnt
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-1.5">
-                <div className="text-[9.5px] text-[var(--ide-text-muted)]">PARAGRAPHS</div>
-                <div className="mt-0.5 text-[13px] font-semibold text-[var(--ide-text)]">
-                  {stats.paragraphs.toLocaleString()}
-                </div>
-              </div>
-              <div className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-1.5">
-                <div className="text-[9.5px] text-[var(--ide-text-muted)]">CHARS</div>
-                <div className="mt-0.5 text-[13px] font-semibold text-[var(--ide-text)]">
-                  {stats.characters.toLocaleString()}
-                </div>
-              </div>
-              <div className="rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-1.5">
-                <div className="text-[9.5px] text-[var(--ide-text-muted)]">READ TIME</div>
-                <div className="mt-0.5 text-[13px] font-semibold text-[var(--ide-text)]">
-                  {stats.readingTimeMinutes} min
-                </div>
-              </div>
-            </div>
-          </div>
+            );
+          })()}
 
           {/* Paper & Page Geometry Setup (Kanvas/Pageless & Nomor Halaman removed cleanly) */}
           <div className="space-y-2.5 rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/50 p-2.5">

@@ -40,7 +40,6 @@ interface PrimarySidebarProps {
   onSelectDoc: (id: string) => void;
   onOpenSearchMatch: (docId: string, query: string) => void;
   onNewBlank: () => void;
-  onOpenTemplates: () => void;
   onImportFile: () => void;
   onDuplicateDoc: (id: string) => void;
   onToggleStarDoc: (id: string) => void;
@@ -95,7 +94,6 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
   onSelectDoc,
   onOpenSearchMatch,
   onNewBlank,
-  onOpenTemplates,
   onImportFile,
   onDuplicateDoc,
   onToggleStarDoc,
@@ -450,45 +448,22 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
         </div>
       )}
 
-      {/* View 4: Templates (Blocks section removed cleanly) */}
+      {/* View 4: Templates (No duplicate header row, no right category tags) */}
       {activeView === 'snippets' && (
-        <div className="flex-1 space-y-3 overflow-y-auto p-2.5">
-          <div>
-            <div className="mb-1.5 flex items-center justify-between px-1">
-              <span className="text-[10.5px] font-semibold tracking-[0.06em] text-[var(--ide-text-muted)]">
-                TEMPLATES
-              </span>
+        <div className="flex-1 overflow-y-auto p-2.5">
+          <div data-testid="sidebar-templates-list" className="space-y-1">
+            {DOCUMENT_TEMPLATES.map((tpl) => (
               <button
+                key={tpl.id}
                 type="button"
-                onClick={onOpenTemplates}
-                className="text-[10.5px] text-[var(--ide-accent)] hover:underline"
+                data-template-id={tpl.id}
+                onClick={() => onPickTemplate(tpl)}
+                className="flex w-full items-center gap-2 rounded-[4px] border border-transparent px-2 py-1.5 text-left text-[11.5px] text-[var(--ide-text-secondary)] transition hover:border-[var(--ide-border)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
               >
-                Gallery
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--ide-accent)]" />
+                <span className="truncate font-medium text-[var(--ide-text)]">{tpl.name}</span>
               </button>
-            </div>
-            <div data-testid="sidebar-templates-list" className="space-y-1">
-              {DOCUMENT_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  data-template-id={tpl.id}
-                  onClick={() => onPickTemplate(tpl)}
-                  className="flex w-full items-center justify-between rounded-[4px] border border-transparent px-2 py-1.5 text-left text-[11.5px] text-[var(--ide-text-secondary)] transition hover:border-[var(--ide-border)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
-                >
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    {tpl.id === 'blank' ? (
-                      <FilePlus2 className="h-3.5 w-3.5 shrink-0 text-[var(--ide-text-muted)]" />
-                    ) : (
-                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-[var(--ide-accent)]" />
-                    )}
-                    <span className="truncate font-medium text-[var(--ide-text)]">{tpl.name}</span>
-                  </span>
-                  <span className="ml-2 shrink-0 font-mono text-[9.5px] text-[var(--ide-text-muted)]">
-                    {tpl.category}
-                  </span>
-                </button>
-              ))}
-            </div>
+            ))}
           </div>
         </div>
       )}

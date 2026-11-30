@@ -48,6 +48,7 @@ export const TemplateAiModal: React.FC<TemplateAiModalProps> = ({
   if (!template) return null;
 
   const isResume = template.id === 'resume';
+  const isSlides = template.docKind === 'presentation';
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,7 +101,9 @@ export const TemplateAiModal: React.FC<TemplateAiModalProps> = ({
                 {template.name} — Groq AI
               </h2>
               <p className="text-[11px] text-[var(--ide-text-muted)]">
-                {isResume
+                {isSlides
+                  ? 'Buat rangkaian Slide 1 sampai selesai otomatis dengan Groq AI'
+                  : isResume
                   ? 'Buat CV standar ATS otomatis dengan AI Groq atau pakai template dasar'
                   : 'Generate isi dokumen otomatis terstruktur dengan AI Groq'}
               </p>
@@ -120,7 +123,11 @@ export const TemplateAiModal: React.FC<TemplateAiModalProps> = ({
         <div className="space-y-3.5 overflow-y-auto px-5 py-4 text-xs">
           <div>
             <label className="mb-1 block font-medium text-[var(--ide-text-secondary)]">
-              {isResume ? 'Posisi / Target Pekerjaan' : 'Topik / Judul Dokumen'}
+              {isSlides
+                ? 'Topik / Judul Presentasi'
+                : isResume
+                ? 'Posisi / Target Pekerjaan'
+                : 'Topik / Judul Dokumen'}
             </label>
             <input
               type="text"
@@ -182,20 +189,22 @@ export const TemplateAiModal: React.FC<TemplateAiModalProps> = ({
             </div>
           </div>
 
-          <label className="flex cursor-pointer items-center justify-between rounded-md border border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] px-3 py-2.5">
-            <div>
-              <div className="font-semibold text-[var(--ide-text)]">Mode Standar ATS-Compliant</div>
-              <div className="text-[11px] text-[var(--ide-text-muted)]">
-                Struktur 1 kolom bersih, heading terstandar, dan kata kunci ramah sistem ATS
+          {!isSlides && (
+            <label className="flex cursor-pointer items-center justify-between rounded-md border border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] px-3 py-2.5">
+              <div>
+                <div className="font-semibold text-[var(--ide-text)]">Mode Standar ATS-Compliant</div>
+                <div className="text-[11px] text-[var(--ide-text-muted)]">
+                  Struktur 1 kolom bersih, heading terstandar, dan kata kunci ramah sistem ATS
+                </div>
               </div>
-            </div>
-            <input
-              type="checkbox"
-              checked={atsOptimized}
-              onChange={(e) => setAtsOptimized(e.target.checked)}
-              className="h-4 w-4 rounded accent-[var(--ide-accent)]"
-            />
-          </label>
+              <input
+                type="checkbox"
+                checked={atsOptimized}
+                onChange={(e) => setAtsOptimized(e.target.checked)}
+                className="h-4 w-4 rounded accent-[var(--ide-accent)]"
+              />
+            </label>
+          )}
 
           {/* Groq API Key Config */}
           <div className="rounded-md border border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] p-3">

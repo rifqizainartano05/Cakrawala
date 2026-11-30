@@ -467,10 +467,10 @@ export const WelcomeTabView: React.FC<WelcomeTabViewProps> = ({
                 >
                   <div>
                     <div className="font-medium text-[var(--ide-text)]">
-                      Statistik Teks Langsung
+                      Navigator Slide, Halaman & AI
                     </div>
                     <div className="text-[11px] text-[var(--ide-text-muted)]">
-                      Lihat jumlah kata, karakter, paragraf, dan kalimat secara langsung
+                      Lihat daftar slide 1 sampai akhir, navigasi halaman, dan Generate AI
                     </div>
                   </div>
                   <kbd className="rounded border border-[var(--ide-kbd-border)] bg-[var(--ide-kbd-bg)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ide-text-muted)]">

@@ -12,7 +12,7 @@ import { EditorTabBar } from './components/EditorTabBar';
 import { FormattingToolbar, type CopiedFormat } from './components/FormattingToolbar';
 import { SpreadsheetToolbar, type BorderPresetMode } from './components/SpreadsheetToolbar';
 import { SpreadsheetCanvas, type SheetSelection } from './components/SpreadsheetCanvas';
-import { PresentationToolbar } from './components/PresentationToolbar';
+import { PresentationToolbar, splitSlidesFromJson } from './components/PresentationToolbar';
 import { PresentationSlideshowModal } from './components/PresentationSlideshowModal';
 import { EditorRuler } from './components/EditorRuler';
 import { InspectorSidebar, type RightInspectorTab } from './components/InspectorSidebar';
@@ -287,6 +287,7 @@ export function App() {
   const [wordCountOpen, setWordCountOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [pendingAiTemplate, setPendingAiTemplate] = useState<DocumentTemplate | null>(null);
+  const [pendingAiReplaceCurrent, setPendingAiReplaceCurrent] = useState(false);
   const [tableDialogOpen, setTableDialogOpen] = useState(false);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
@@ -339,6 +340,11 @@ export function App() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const paperRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [deskSize, setDeskSize] = useState<{ width: number; height: number }>({
+    width: 920,
+    height: 560,
+  });
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const saveTimerRef = useRef<number | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const lastAutoVersionAtRef = useRef<number>(Date.now());
@@ -352,6 +358,29 @@ export function App() {
     header: 0,
     footer: 0,
   });
+
+  useLayoutEffect(() => {
+    setActiveSlideIndex(0);
+  }, [activeDoc.id]);
+
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el || isWelcomeActive) return;
+    const syncSize = () => {
+      const nextW = el.clientWidth;
+      const nextH = el.clientHeight;
+      if (nextW > 0 && nextH > 0) {
+        setDeskSize((prev) =>
+          prev.width === nextW && prev.height === nextH ? prev : { width: nextW, height: nextH }
+        );
+      }
+    };
+    syncSize();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(syncSize);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isWelcomeActive, activeDoc.id, leftSidebarOpen, rightPanel, bottomPanelOpen, focusMode]);
 
   useEffect(() => {
     if (!activeBandEdit) bandFocusKeyRef.current = null;
@@ -732,6 +761,20 @@ export function App() {
     return () => dom.removeEventListener('mouseup', handleMouseUp);
   }, [copiedFormat, editor, mode, notify]);
 
+  const effectiveScale = useMemo(() => {
+    if (activeDoc.docKind === 'presentation' && zoom === 100) {
+      const orientedDims = resolveOrientedDimensions(activeDoc.pageSetup);
+      const availW = Math.max(320, deskSize.width - 48);
+      const availH = Math.max(240, deskSize.height - 36);
+      const fitRatio = Math.min(
+        availW / Math.max(1, orientedDims.widthPx),
+        availH / Math.max(1, orientedDims.heightPx)
+      );
+      return Math.min(1, Math.max(0.4, Number(fitRatio.toFixed(4))));
+    }
+    return zoom / 100;
+  }, [activeDoc.docKind, activeDoc.pageSetup, zoom, deskSize]);
+
   // Sync Pagination Config with active Paper Size, Orientation, Margins, Header/Footer & Zoom
   const { effectivePadTopPx, effectivePadBottomPx, headerBandHeightPx, footerBandHeightPx } = useMemo(() => {
     const isSheet = activeDoc.docKind === 'spreadsheet';
@@ -740,7 +783,7 @@ export function App() {
       return { effectivePadTopPx: 0, effectivePadBottomPx: 0, headerBandHeightPx: 0, footerBandHeightPx: 0 };
     }
     const orientedDims = resolveOrientedDimensions(activeDoc.pageSetup);
-    const scaleFactor = zoom / 100;
+    const scaleFactor = effectiveScale;
     const minH = activeDoc.pageSetup.pageless ? 680 : Math.round(orientedDims.heightPx * scaleFactor);
     const baseTop = Math.round(activeDoc.pageSetup.margins.top * 96 * scaleFactor);
     const baseBottom = Math.round(activeDoc.pageSetup.margins.bottom * 96 * scaleFactor);
@@ -807,7 +850,7 @@ export function App() {
       headerBandHeightPx: hBandH,
       footerBandHeightPx: fBandH,
     };
-  }, [activeDoc, zoom, mode, activeBandEdit, bandMeasuredPx]);
+  }, [activeDoc, zoom, effectiveScale, mode, activeBandEdit, bandMeasuredPx]);
 
   useLayoutEffect(() => {
     if (
@@ -858,7 +901,7 @@ export function App() {
     }
     const orientedDims = resolveOrientedDimensions(activeDoc.pageSetup);
     const baseHeight = orientedDims.heightPx;
-    const scaleFactor = zoom / 100;
+    const scaleFactor = effectiveScale;
     const scaledPageHeight = Math.round(baseHeight * scaleFactor);
 
     const rafId = window.requestAnimationFrame(() => {
@@ -878,6 +921,7 @@ export function App() {
     activeDoc.docKind,
     activeDoc.pageSetup,
     zoom,
+    effectiveScale,
     effectivePadTopPx,
     effectivePadBottomPx,
   ]);
@@ -2311,7 +2355,7 @@ export function App() {
     const isEdit = mode === 'editing' && !isWelcomeActive;
     return [
       { id: 'welcome', label: 'Open Welcome Start Page', category: 'View', keywords: 'home start welcome', run: headerActions.onOpenWelcomeTab },
-      { id: 'metrics', label: bottomPanelOpen ? 'Sembunyikan Statistik Teks' : 'Tampilkan Statistik Teks', category: 'View', keywords: 'statistik metrics stats words paragraphs count panel', shortcut: 'Ctrl+J', run: headerActions.onToggleBottomPanel },
+      { id: 'metrics', label: bottomPanelOpen ? 'Sembunyikan Panel Slide & AI' : 'Tampilkan Panel Slide & AI', category: 'View', keywords: 'slide halaman panel ai outline words paragraphs', shortcut: 'Ctrl+J', run: headerActions.onToggleBottomPanel },
       { id: 'inspector', label: 'Toggle Page & Layout Inspector', category: 'View', keywords: 'inspector page setup margins sidebar', run: () => handleToggleRightPanel('inspector') },
       { id: 'find', label: 'Find text in document', category: 'Edit', keywords: 'search find text', shortcut: 'Ctrl+F', disabled: isWelcomeActive, run: () => headerActions.onOpenFindReplace(false) },
       { id: 'replace', label: 'Find and replace text', category: 'Edit', keywords: 'replace text', shortcut: 'Ctrl+H', disabled: !isEdit, run: () => headerActions.onOpenFindReplace(true) },
@@ -2464,7 +2508,7 @@ export function App() {
   const oriented = resolveOrientedDimensions(activeDoc.pageSetup);
   const basePaperWidth = oriented.widthPx;
   const basePaperHeight = oriented.heightPx;
-  const scale = zoom / 100;
+  const scale = effectiveScale;
   const paperWidthPx = Math.round(basePaperWidth * scale);
   const paperMinHeightPx = activeDoc.pageSetup.pageless ? 680 : Math.round(basePaperHeight * scale);
   const padTop = effectivePadTopPx;
@@ -2473,6 +2517,106 @@ export function App() {
   const padLeft = isSpreadsheet ? 0 : Math.round(activeDoc.pageSetup.margins.left * 96 * scale);
   const printWIn = oriented.widthIn;
   const printHIn = oriented.heightIn;
+  const activeSlideCount = isPresentation ? splitSlidesFromJson(activeDoc.content).length : undefined;
+
+  const handleSelectSlide = (slideIdx: number) => {
+    setActiveSlideIndex(slideIdx);
+    const card = scrollContainerRef.current?.querySelector(
+      `.page-sheet-card[data-page-number="${slideIdx + 1}"]`
+    );
+    card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (!editor) return;
+    let targetPos = 1;
+    if (slideIdx > 0) {
+      let seenBreaks = 0;
+      editor.state.doc.descendants((node, pos) => {
+        if (seenBreaks >= slideIdx) return false;
+        if (node.type.name === 'pageBreak') {
+          seenBreaks += 1;
+          if (seenBreaks === slideIdx) {
+            targetPos = pos + node.nodeSize;
+            return false;
+          }
+        }
+        return true;
+      });
+    }
+    try {
+      const clamped = Math.min(editor.state.doc.content.size, Math.max(1, targetPos + 1));
+      editor.chain().focus().setTextSelection(clamped).run();
+    } catch {
+      // Ignore selection bounds edge cases
+    }
+  };
+
+  const handleSelectPage = (pageNum: number) => {
+    const card = scrollContainerRef.current?.querySelector(
+      `.page-sheet-card[data-page-number="${pageNum}"]`
+    );
+    card?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleAddSlide = () => {
+    if (!editor || mode !== 'editing') return;
+    const nextNum = splitSlidesFromJson(editor.getJSON()).length + 1;
+    editor
+      .chain()
+      .focus('end')
+      .insertContent([
+        { type: 'pageBreak' },
+        {
+          type: 'heading',
+          attrs: { level: 1 },
+          content: [{ type: 'text', text: `Slide ${nextNum}` }],
+        },
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Klik untuk menulis materi slide...' }],
+        },
+      ])
+      .run();
+    const updatedJson = editor.getJSON();
+    updateActiveDoc((d) => ({ ...d, content: updatedJson }));
+    setActiveSlideIndex(nextNum - 1);
+    window.requestAnimationFrame(() => {
+      const card = scrollContainerRef.current?.querySelector(
+        `.page-sheet-card[data-page-number="${nextNum}"]`
+      );
+      card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
+
+  const handleOpenGenerateAi = () => {
+    if (mode !== 'editing') {
+      notify('Aktifkan mode Editing untuk menggunakan Generate AI');
+      return;
+    }
+    const aiTarget: DocumentTemplate = isPresentation
+      ? {
+          id: 'presentation',
+          name: 'Slides AI Generator',
+          description: 'Buat rangkaian Slide 1 sampai selesai secara otomatis dengan Groq AI',
+          category: 'Work',
+          docKind: 'presentation',
+          title: activeDoc.title || 'Presentasi Baru',
+          content: activeDoc.content,
+          pageSetup: activeDoc.pageSetup,
+          headerFooter: activeDoc.headerFooter,
+        }
+      : {
+          id: 'ai-doc-assistant',
+          name: activeDoc.title || 'Dokumen AI',
+          description: 'Buat atau perbarui isi dokumen terstruktur menggunakan Groq AI',
+          category: 'Work',
+          docKind: 'document',
+          title: activeDoc.title || 'Dokumen Baru',
+          content: activeDoc.content,
+          pageSetup: activeDoc.pageSetup,
+          headerFooter: activeDoc.headerFooter,
+        };
+    setPendingAiReplaceCurrent(true);
+    setPendingAiTemplate(aiTarget);
+  };
 
   const canModifyTasks = Boolean(
     !restrictedAccess && activeDoc.share?.generalAccess === 'anyone'
@@ -3202,7 +3346,6 @@ export function App() {
               onSelectDoc={handleSelectDoc}
               onOpenSearchMatch={handleOpenSearchMatch}
               onNewBlank={() => createFromTemplate(BLANK_DOCUMENT_TEMPLATE)}
-              onOpenTemplates={() => setTemplatesOpen(true)}
               onImportFile={() => fileInputRef.current?.click()}
               onDuplicateDoc={handleDuplicateDoc}
               onToggleStarDoc={(id) =>
@@ -3577,7 +3720,13 @@ export function App() {
                       </div>
                     </div>
                   ) : (
-                    <div className="print-block-reset mx-auto flex min-w-max justify-center px-4 pt-4 pb-10">
+                    <div
+                      className={`print-block-reset mx-auto flex min-w-max justify-center px-4 ${
+                        isPresentation && measuredPageCount <= 1
+                          ? 'min-h-full items-center py-3'
+                          : 'pt-4 pb-10'
+                      }`}
+                    >
                       <div
                         ref={paperRef}
                         data-doc-kind={activeDoc.docKind || 'document'}
@@ -3682,6 +3831,19 @@ export function App() {
                 height={bottomPanelHeight}
                 onClose={() => setBottomPanelOpen(false)}
                 stats={stats}
+                isWelcomeActive={isWelcomeActive}
+                docKind={activeDoc.docKind}
+                content={activeDoc.content}
+                aspectRatio={activeDoc.presentationMeta?.aspectRatio || '16:9'}
+                pageColor={activeDoc.pageSetup.pageColor}
+                activeSlideIndex={activeSlideIndex}
+                canEdit={mode === 'editing'}
+                outline={outline}
+                onSelectSlide={handleSelectSlide}
+                onSelectPage={handleSelectPage}
+                onSelectHeading={handleJumpToPos}
+                onAddSlide={handleAddSlide}
+                onOpenGenerateAi={handleOpenGenerateAi}
               />
             </>
           )}
@@ -3812,6 +3974,9 @@ export function App() {
       {!focusMode && (
         <StatusBar
           isWelcomeActive={isWelcomeActive}
+          docKind={activeDoc.docKind}
+          aspectRatio={activeDoc.presentationMeta?.aspectRatio || '16:9'}
+          slideCount={activeSlideCount}
           stats={stats}
           pageSetup={activeDoc.pageSetup}
           mode={mode}
@@ -3945,9 +4110,37 @@ export function App() {
 
       <TemplateAiModal
         template={pendingAiTemplate}
-        onClose={() => setPendingAiTemplate(null)}
-        onUseStarter={(tpl) => createFromTemplate(tpl)}
-        onCreateGenerated={(tpl, generated) => createFromTemplate(tpl, generated)}
+        onClose={() => {
+          setPendingAiTemplate(null);
+          setPendingAiReplaceCurrent(false);
+        }}
+        onUseStarter={(tpl) => {
+          if (pendingAiReplaceCurrent) {
+            setPendingAiTemplate(null);
+            setPendingAiReplaceCurrent(false);
+            return;
+          }
+          createFromTemplate(tpl);
+        }}
+        onCreateGenerated={(tpl, generated) => {
+          if (pendingAiReplaceCurrent && !isWelcomeActive) {
+            updateActiveDoc((d) => ({
+              ...d,
+              title: generated.title || d.title,
+              content: generated.content,
+            }));
+            editor?.commands.setContent(generated.content);
+            setPendingAiReplaceCurrent(false);
+            notify(
+              activeDoc.docKind === 'presentation'
+                ? 'Slide presentasi AI berhasil diterapkan'
+                : 'Konten dokumen AI berhasil diterapkan'
+            );
+            return;
+          }
+          setPendingAiReplaceCurrent(false);
+          createFromTemplate(tpl, generated);
+        }}
       />
 
       <InsertTableDialog
