@@ -559,7 +559,7 @@ export const SpreadsheetCanvas: React.FC<SpreadsheetCanvasProps> = ({
                   const st = cellTextStyle(cell?.style);
 
                   let cellBg = st.backgroundColor;
-                  if (isInSel && !cellBg) {
+                  if (isInSel && !isActiveAnchor && !cellBg) {
                     cellBg = darkPaper ? 'rgba(37, 99, 235, 0.16)' : '#e8f0fe';
                   }
 
@@ -623,24 +623,40 @@ export const SpreadsheetCanvas: React.FC<SpreadsheetCanvasProps> = ({
                         const fallbackLine = `1px solid ${
                           cell?.style?.border ? (darkPaper ? '#94a3b8' : '#374151') : borderLine
                         }`;
+                        const isSelTop = isInSel && r === minSelR;
+                        const isSelBottom = isInSel && r === maxSelR;
+                        const isSelLeft = isInSel && c === minSelC;
+                        const isSelRight = isInSel && c === maxSelC;
+                        const selShadows: string[] = [];
+                        if (isSelTop) selShadows.push('inset 0 2px 0 0 #1a73e8');
+                        if (isSelLeft) selShadows.push('inset 2px 0 0 0 #1a73e8');
+                        if (isSelRight) selShadows.push('inset -1px 0 0 0 #1a73e8');
+                        if (isSelBottom) selShadows.push('inset 0 -1px 0 0 #1a73e8');
                         return {
                           width: `${w}px`,
                           ...st,
                           backgroundColor: cellBg,
                           borderTop: b?.top ? `${bW} ${bStyle} ${bColor}` : undefined,
-                          borderRight: b?.right ? `${bW} ${bStyle} ${bColor}` : fallbackLine,
-                          borderBottom: b?.bottom ? `${bW} ${bStyle} ${bColor}` : fallbackLine,
+                          borderRight: isSelRight
+                            ? '1px solid #1a73e8'
+                            : b?.right
+                            ? `${bW} ${bStyle} ${bColor}`
+                            : fallbackLine,
+                          borderBottom: isSelBottom
+                            ? '1px solid #1a73e8'
+                            : b?.bottom
+                            ? `${bW} ${bStyle} ${bColor}`
+                            : fallbackLine,
                           borderLeft: b?.left ? `${bW} ${bStyle} ${bColor}` : undefined,
-                          outline: isActiveAnchor
-                            ? '2px solid #1a73e8'
-                            : isAutofillPreview
+                          boxShadow: selShadows.length > 0 ? selShadows.join(', ') : undefined,
+                          outline: isAutofillPreview
                             ? '1px dashed #1a73e8'
-                            : cell?.style?.border && !b
+                            : cell?.style?.border && !b && !isInSel
                             ? `1px solid ${darkPaper ? '#94a3b8' : '#374151'}`
                             : undefined,
-                          outlineOffset: isActiveAnchor ? '-2px' : '-1px',
+                          outlineOffset: isAutofillPreview ? '-1px' : undefined,
                           zIndex:
-                            isActiveAnchor || isFillHandleCorner
+                            isActiveAnchor || isFillHandleCorner || isInSel
                               ? 5
                               : mergeOwner && !isMergeChild
                               ? 4
@@ -715,7 +731,7 @@ export const SpreadsheetCanvas: React.FC<SpreadsheetCanvasProps> = ({
                             setAutofillTarget(bounds);
                           }}
                           title="Seret untuk mengisi otomatis"
-                          className="absolute -bottom-1 -right-1 z-20 h-2.5 w-2.5 cursor-crosshair rounded-full border border-white bg-[#1a73e8]"
+                          className="absolute -bottom-[5px] -right-[5px] z-20 h-[9px] w-[9px] cursor-crosshair rounded-full border border-white bg-[#1a73e8]"
                         />
                       )}
                     </div>

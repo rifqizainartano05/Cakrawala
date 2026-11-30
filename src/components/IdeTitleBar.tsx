@@ -833,7 +833,7 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
               <span className="flex min-w-0 items-center gap-1.5">
                 <Search className="h-3 w-3 shrink-0 text-[var(--ide-accent)]" />
                 <span className="truncate font-medium text-[var(--ide-text)]">
-                  {isWelcomeActive ? 'Create or open document…' : doc.title}
+                  {isWelcomeActive ? 'Cari....' : doc.title}
                 </span>
               </span>
               <span className="hidden shrink-0 items-center gap-1 font-mono text-[10px] text-[var(--ide-text-muted)] lg:inline-flex">

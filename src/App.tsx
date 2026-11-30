@@ -43,6 +43,7 @@ import {
 } from './components/DocumentDialogs';
 import { TemplateAiModal } from './components/TemplateAiModal';
 import { KopSuratSignatureModal, type TemplateBuilderMode } from './components/KopSuratSignatureModal';
+import { ScanDocumentModal } from './components/ScanDocumentModal';
 import { ProfileDialog, SettingsDialog } from './components/WorkbenchDialogs';
 
 import {
@@ -322,6 +323,7 @@ export function App() {
   const [pendingAiTemplate, setPendingAiTemplate] = useState<DocumentTemplate | null>(null);
   const [pendingAiReplaceCurrent, setPendingAiReplaceCurrent] = useState(false);
   const [builderModalMode, setBuilderModalMode] = useState<TemplateBuilderMode>(null);
+  const [scanModalOpen, setScanModalOpen] = useState(false);
 
   useEffect(() => {
     document.title = 'Cakrawala';
@@ -2635,6 +2637,7 @@ export function App() {
       { id: 'dl-html', label: 'Download Web Page (.html)', category: 'Download', keywords: 'html webpage export', disabled: !canDownload || isWelcomeActive || isPpt, run: headerActions.onDownloadHtml },
       { id: 'dl-txt', label: 'Download Plain Text (.txt)', category: 'Download', keywords: 'txt text export', disabled: !canDownload || isWelcomeActive || !isDocOrSpec, run: headerActions.onDownloadText },
       { id: 'import', label: 'Open / Import Document (.docx, .md, .html, .txt)', category: 'File', keywords: 'upload open import word docx', run: headerActions.onImportFile },
+      { id: 'scan-doc', label: 'Scan Dokumen (Alat Scanner)', category: 'File', keywords: 'scan scanner pindai kamera wia foto dokumen', run: () => setScanModalOpen(true) },
       { id: 'new-doc', label: 'New Blank Document', category: 'File', keywords: 'create new document', shortcut: 'Ctrl+Alt+N', run: headerActions.onNewBlank },
       { id: 'kop-builder', label: 'Templates: Buat Kop Surat (Bagian Atas)', category: 'Templates', keywords: 'kop surat letterhead logo upload', run: () => setBuilderModalMode('kop') },
       { id: 'surat-builder', label: 'Templates: Buat Surat', category: 'Templates', keywords: 'surat lengkap full kop tanda tangan', run: () => setBuilderModalMode('surat') },
@@ -2834,6 +2837,114 @@ export function App() {
         };
     setPendingAiReplaceCurrent(true);
     setPendingAiTemplate(aiTarget);
+  };
+
+  const applyNodesToWordTarget = (
+    nodes: JSONContent[],
+    placement: 'top' | 'cursor' | 'replace',
+    actionLabel: string,
+    fallbackTitle: string,
+    forceNewDoc = false
+  ) => {
+    const isNodeDocBlank = (content: JSONContent | undefined): boolean => {
+      const arr = Array.isArray(content?.content) ? content.content : [];
+      if (arr.length === 0) return true;
+      if (arr.length > 1) return false;
+      const only = arr[0];
+      return only?.type === 'paragraph' && (!only.content || only.content.length === 0);
+    };
+
+    if (!forceNewDoc && openedWordTargetDoc) {
+      if (!sharedAccessLock && mode !== 'editing') {
+        setMode('editing');
+      }
+      const isCurrentlyVisible =
+        openedWordTargetDoc.id === activeDoc.id &&
+        !isWelcomeActive &&
+        !isSpreadsheet &&
+        !isPresentation &&
+        Boolean(editor);
+
+      if (isCurrentlyVisible && editor) {
+        const blankDoc = isNodeDocBlank(editor.getJSON());
+        if (placement === 'replace') {
+          editor.commands.setContent({ type: 'doc', content: nodes }, { emitUpdate: false });
+        } else if (placement === 'top') {
+          if (blankDoc) {
+            editor.commands.setContent(
+              { type: 'doc', content: [...nodes, { type: 'paragraph' }] },
+              { emitUpdate: false }
+            );
+          } else {
+            editor.chain().focus('start').insertContentAt(0, nodes).run();
+          }
+        } else if (blankDoc) {
+          editor.commands.setContent({ type: 'doc', content: nodes }, { emitUpdate: false });
+        } else {
+          editor.chain().focus('end').insertContent(nodes).run();
+        }
+        const updatedJson = editor.getJSON();
+        updateActiveDoc((d) => ({ ...d, content: updatedJson }));
+        notify(`${actionLabel} disisipkan ke "${openedWordTargetDoc.title}"`);
+        return;
+      }
+
+      const existingNodes = Array.isArray(openedWordTargetDoc.content?.content)
+        ? openedWordTargetDoc.content.content
+        : [];
+      const blankTarget = isNodeDocBlank(openedWordTargetDoc.content);
+      const mergedContent =
+        placement === 'replace' || blankTarget
+          ? placement === 'top'
+            ? [...nodes, { type: 'paragraph' }]
+            : nodes
+          : placement === 'top'
+            ? [...nodes, ...existingNodes]
+            : [...existingNodes, ...nodes];
+      const nextContent: JSONContent = { type: 'doc', content: mergedContent };
+
+      if (openedWordTargetDoc.id === activeDoc.id && editor) {
+        editor.commands.setContent(nextContent, { emitUpdate: false });
+        updateActiveDoc((d) => ({ ...d, content: nextContent }));
+      } else {
+        const editorName = getLocalUserProfile().name;
+        setDocuments((prev) => {
+          const next = prev.map((d) =>
+            d.id === openedWordTargetDoc.id
+              ? {
+                  ...d,
+                  content: nextContent,
+                  lastEditedBy: editorName,
+                  updatedAt: new Date().toISOString(),
+                }
+              : d
+          );
+          saveDocuments(next);
+          return next;
+        });
+      }
+      activateTab(openedWordTargetDoc.id);
+      notify(`${actionLabel} disisipkan ke "${openedWordTargetDoc.title}"`);
+      return;
+    }
+
+    const fallbackContent: JSONContent = {
+      type: 'doc',
+      content: placement === 'top' ? [...nodes, { type: 'paragraph' }] : nodes,
+    };
+    createFromTemplate(
+      {
+        ...BLANK_DOCUMENT_TEMPLATE,
+        title: fallbackTitle,
+        name: fallbackTitle,
+        content: fallbackContent,
+      },
+      {
+        title: fallbackTitle,
+        content: fallbackContent,
+      }
+    );
+    notify(`Dokumen "${fallbackTitle}" berhasil dibuat`);
   };
 
   const canModifyTasks = Boolean(
@@ -4248,6 +4359,7 @@ export function App() {
         outline={outline}
         onOpenDoc={handleSelectDoc}
         onCreateFormat={handleCreateFormat}
+        onOpenScanner={() => setScanModalOpen(true)}
         onJumpToHeading={handleJumpToPos}
         onClose={() => setCommandPaletteOpen(false)}
       />
@@ -4337,114 +4449,26 @@ export function App() {
         targetDocTitle={openedWordTargetDoc?.title}
         onClose={() => setBuilderModalMode(null)}
         onApplyNodes={(nodes, placement) => {
-          const isNodeDocBlank = (content: JSONContent | undefined): boolean => {
-            const arr = Array.isArray(content?.content) ? content.content : [];
-            if (arr.length === 0) return true;
-            if (arr.length > 1) return false;
-            const only = arr[0];
-            return only?.type === 'paragraph' && (!only.content || only.content.length === 0);
-          };
-
           const actionLabel =
-            placement === 'replace'
-              ? 'Surat'
-              : placement === 'top'
-                ? 'Kop surat'
-                : 'Tanda tangan';
-
-          if (openedWordTargetDoc) {
-            if (!sharedAccessLock && mode !== 'editing') {
-              setMode('editing');
-            }
-            const isCurrentlyVisible =
-              openedWordTargetDoc.id === activeDoc.id &&
-              !isWelcomeActive &&
-              !isSpreadsheet &&
-              !isPresentation &&
-              Boolean(editor);
-
-            if (isCurrentlyVisible && editor) {
-              const blankDoc = isNodeDocBlank(editor.getJSON());
-              if (placement === 'replace') {
-                editor.commands.setContent({ type: 'doc', content: nodes }, { emitUpdate: false });
-              } else if (placement === 'top') {
-                if (blankDoc) {
-                  editor.commands.setContent(
-                    { type: 'doc', content: [...nodes, { type: 'paragraph' }] },
-                    { emitUpdate: false }
-                  );
-                } else {
-                  editor.chain().focus('start').insertContentAt(0, nodes).run();
-                }
-              } else if (blankDoc) {
-                editor.commands.setContent({ type: 'doc', content: nodes }, { emitUpdate: false });
-              } else {
-                editor.chain().focus('end').insertContent(nodes).run();
-              }
-              const updatedJson = editor.getJSON();
-              updateActiveDoc((d) => ({ ...d, content: updatedJson }));
-              notify(`${actionLabel} disisipkan ke "${openedWordTargetDoc.title}"`);
-              return;
-            }
-
-            const existingNodes = Array.isArray(openedWordTargetDoc.content?.content)
-              ? openedWordTargetDoc.content.content
-              : [];
-            const blankTarget = isNodeDocBlank(openedWordTargetDoc.content);
-            const mergedContent =
-              placement === 'replace' || blankTarget
-                ? placement === 'top'
-                  ? [...nodes, { type: 'paragraph' }]
-                  : nodes
-                : placement === 'top'
-                  ? [...nodes, ...existingNodes]
-                  : [...existingNodes, ...nodes];
-            const nextContent: JSONContent = { type: 'doc', content: mergedContent };
-
-            if (openedWordTargetDoc.id === activeDoc.id && editor) {
-              editor.commands.setContent(nextContent, { emitUpdate: false });
-              updateActiveDoc((d) => ({ ...d, content: nextContent }));
-            } else {
-              const editorName = getLocalUserProfile().name;
-              setDocuments((prev) => {
-                const next = prev.map((d) =>
-                  d.id === openedWordTargetDoc.id
-                    ? {
-                        ...d,
-                        content: nextContent,
-                        lastEditedBy: editorName,
-                        updatedAt: new Date().toISOString(),
-                      }
-                    : d
-                );
-                saveDocuments(next);
-                return next;
-              });
-            }
-            activateTab(openedWordTargetDoc.id);
-            notify(`${actionLabel} disisipkan ke "${openedWordTargetDoc.title}"`);
-            return;
-          }
-
+            placement === 'replace' ? 'Surat' : placement === 'top' ? 'Kop surat' : 'Tanda tangan';
           const fallbackTitle =
             placement === 'replace' || placement === 'top' ? 'Surat Resmi' : 'Dokumen Bertanda Tangan';
-          const fallbackContent: JSONContent = {
-            type: 'doc',
-            content: placement === 'top' ? [...nodes, { type: 'paragraph' }] : nodes,
-          };
-          createFromTemplate(
-            {
-              ...BLANK_DOCUMENT_TEMPLATE,
-              title: fallbackTitle,
-              name: fallbackTitle,
-              content: fallbackContent,
-            },
-            {
-              title: fallbackTitle,
-              content: fallbackContent,
-            }
+          applyNodesToWordTarget(nodes, placement, actionLabel, fallbackTitle);
+        }}
+      />
+
+      <ScanDocumentModal
+        isOpen={scanModalOpen}
+        targetDocTitle={openedWordTargetDoc?.title}
+        onClose={() => setScanModalOpen(false)}
+        onInsertScanPages={(nodes, createNewDoc) => {
+          applyNodesToWordTarget(
+            nodes,
+            createNewDoc ? 'replace' : 'cursor',
+            'Hasil scan dokumen',
+            'Dokumen Hasil Scan',
+            createNewDoc
           );
-          notify(`Dokumen "${fallbackTitle}" berhasil dibuat`);
         }}
       />
 
