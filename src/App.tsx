@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import type { JSONContent } from '@tiptap/core';
 import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ExternalLink, Link2Off, Lock, Pencil } from 'lucide-react';
@@ -339,10 +339,18 @@ export function App() {
   const documentsRef = useRef(documents);
   documentsRef.current = documents;
   const bandFocusKeyRef = useRef<string | null>(null);
+  const [bandMeasuredPx, setBandMeasuredPx] = useState<{ header: number; footer: number }>({
+    header: 0,
+    footer: 0,
+  });
 
   useEffect(() => {
     if (!activeBandEdit) bandFocusKeyRef.current = null;
   }, [activeBandEdit]);
+
+  useEffect(() => {
+    setBandMeasuredPx({ header: 0, footer: 0 });
+  }, [activeDoc.id]);
 
   type TimelineUndoEntry =
     | { kind: 'editor' }
@@ -727,32 +735,37 @@ export function App() {
     const baseTop = Math.round(activeDoc.pageSetup.margins.top * 96 * scaleFactor);
     const baseBottom = Math.round(activeDoc.pageSetup.margins.bottom * 96 * scaleFactor);
 
-    const minBandH = Math.round(92 * scaleFactor);
-    const maxBandH = Math.round(220 * scaleFactor);
+    const minBandH = Math.round(80 * scaleFactor);
+    const maxBandH = Math.max(Math.round(240 * scaleFactor), Math.round(minH * 0.78));
     const computeBandH = (marginPx: number) =>
-      Math.max(minBandH, Math.min(maxBandH, Math.round(Math.max(marginPx * 0.96, minH * 0.082))));
+      Math.max(minBandH, Math.min(maxBandH, Math.round(Math.max(marginPx * 0.85, minH * 0.072))));
 
     const hf = activeDoc.headerFooter;
+    const hText = resolveUnifiedBand(hf, 'header', 1).text;
+    const fText = resolveUnifiedBand(hf, 'footer', 1).text;
     const hLines = Math.max(
-      resolveUnifiedBand(hf, 'header', 1).text.split('\n').length,
+      hText.split('\n').length,
       hf.differentFirstPage ? (hf.headerText || '').split('\n').length : 1
     );
     const fLines = Math.max(
-      resolveUnifiedBand(hf, 'footer', 1).text.split('\n').length,
+      fText.split('\n').length,
       hf.differentFirstPage ? (hf.footerText || '').split('\n').length : 1
     );
     const bandFontEst = Math.max(11, Math.min(14, Math.round(11.5 * scaleFactor)));
     const bandLineEst = Math.round(bandFontEst * 1.45);
-    const outerAnchorPad = Math.round(54 * scaleFactor);
-    const innerClearPad = Math.round(18 * scaleFactor);
+    const outerAnchorPad = Math.round(48 * scaleFactor);
+    const innerClearPad = Math.round(12 * scaleFactor);
+
+    const hVisualPx = Math.max(hLines * bandLineEst, hText.trim().length > 0 || hLines > 1 ? bandMeasuredPx.header : 0);
+    const fVisualPx = Math.max(fLines * bandLineEst, fText.trim().length > 0 || fLines > 1 ? bandMeasuredPx.footer : 0);
 
     const hBandH = Math.max(
       computeBandH(baseTop),
-      Math.min(maxBandH, outerAnchorPad + hLines * bandLineEst + innerClearPad)
+      Math.min(maxBandH, outerAnchorPad + hVisualPx + innerClearPad)
     );
     const fBandH = Math.max(
       computeBandH(baseBottom),
-      Math.min(maxBandH, outerAnchorPad + fLines * bandLineEst + innerClearPad)
+      Math.min(maxBandH, outerAnchorPad + fVisualPx + innerClearPad)
     );
 
     if (isPpt) {
@@ -764,14 +777,19 @@ export function App() {
       };
     }
 
-    // Equal Header & Footer band heights; anchor body text behind the Header strip center (hBandH..hBandH+38)
-    // and keep Header/Footer margins symmetric so top/bottom spacing stays clean and balanced.
+    // Equal Header & Footer band heights; anchor body text just beneath Header while staying covered behind strip
+    const defaultNormTop =
+      activeDoc.pageSetup.marginPreset === 'normal' ? Math.round(86 * scaleFactor) : baseTop;
+    const defaultNormBottom =
+      activeDoc.pageSetup.marginPreset === 'normal' ? Math.round(86 * scaleFactor) : baseBottom;
     const anchorBehindHeaderBar =
-      activeDoc.pageSetup.margins.top <= 0 ? 0 : hBandH + Math.round(12 * scaleFactor);
+      activeDoc.pageSetup.margins.top <= 0 ? 0 : hBandH + Math.round(6 * scaleFactor);
     const anchorBehindFooterBar =
-      activeDoc.pageSetup.margins.bottom <= 0 ? 0 : fBandH + Math.round(12 * scaleFactor);
-    const computedTop = Math.max(baseTop, anchorBehindHeaderBar);
-    const computedBottom = Math.max(baseBottom, anchorBehindFooterBar);
+      activeDoc.pageSetup.margins.bottom <= 0 ? 0 : fBandH + Math.round(6 * scaleFactor);
+    const computedTop =
+      activeDoc.pageSetup.margins.top <= 0 ? 0 : Math.max(defaultNormTop, anchorBehindHeaderBar);
+    const computedBottom =
+      activeDoc.pageSetup.margins.bottom <= 0 ? 0 : Math.max(defaultNormBottom, anchorBehindFooterBar);
 
     return {
       effectivePadTopPx: computedTop,
@@ -779,7 +797,48 @@ export function App() {
       headerBandHeightPx: hBandH,
       footerBandHeightPx: fBandH,
     };
-  }, [activeDoc, zoom, mode, activeBandEdit]);
+  }, [activeDoc, zoom, mode, activeBandEdit, bandMeasuredPx]);
+
+  useLayoutEffect(() => {
+    if (
+      isWelcomeActive ||
+      activeDoc.docKind === 'spreadsheet' ||
+      activeDoc.docKind === 'presentation'
+    ) {
+      return;
+    }
+    const measureBand = (pos: 'header' | 'footer'): number => {
+      const ta = document.querySelector(
+        `textarea[data-band-pos="${pos}"]`
+      ) as HTMLTextAreaElement | null;
+      if (ta) {
+        ta.style.height = '0px';
+        const h = ta.scrollHeight;
+        ta.style.height = `${h}px`;
+        return h;
+      }
+      const span = document.querySelector(
+        `[data-band="${pos}-1"] [data-band-text="true"]`
+      ) as HTMLElement | null;
+      if (span) {
+        return Math.round(span.getBoundingClientRect().height);
+      }
+      return 0;
+    };
+    const hPx = measureBand('header');
+    const fPx = measureBand('footer');
+    setBandMeasuredPx((prev) =>
+      prev.header === hPx && prev.footer === fPx ? prev : { header: hPx, footer: fPx }
+    );
+  }, [
+    isWelcomeActive,
+    activeDoc.id,
+    activeDoc.docKind,
+    activeDoc.headerFooter,
+    activeDoc.pageSetup,
+    activeBandEdit,
+    zoom,
+  ]);
 
   useEffect(() => {
     if (!editor || isWelcomeActive) return;
@@ -2517,14 +2576,14 @@ export function App() {
 
     if (!isEditable && !hasAnyVisible) return null;
 
-    // Header grows downward from fixed top anchor (54px); Footer grows upward from fixed bottom anchor (54px)
+    // Header grows downward from fixed top anchor (48px); Footer grows upward from fixed bottom anchor (48px)
     const bandPadL = Math.min(padLeft, Math.max(12, Math.round(paperWidthPx * 0.18)));
     const bandPadR = Math.min(padRight, Math.max(12, Math.round(paperWidthPx * 0.18)));
     const bandMinHeightPx = pos === 'header' ? headerBandHeightPx : footerBandHeightPx;
     const bandFontPx = Math.max(11, Math.min(14, Math.round(11.5 * scale)));
     const bandLinePx = Math.round(bandFontPx * 1.45);
-    const bandOuterAnchorPx = Math.round(54 * scale);
-    const bandInnerClearPx = Math.round(18 * scale);
+    const bandOuterAnchorPx = Math.round(48 * scale);
+    const bandInnerClearPx = Math.round(12 * scale);
     const bandLines = Math.max(1, bandText.split('\n').length);
 
     const bandPaddingStyle =
@@ -2541,7 +2600,7 @@ export function App() {
       : 'Footer';
 
     if (!isActiveBand) {
-      const displayText = bandText.trim().length > 0
+      const displayText = bandText.length > 0
         ? (bandText.endsWith('\n') ? `${bandText}\u200B` : bandText)
         : '';
 
@@ -2573,11 +2632,13 @@ export function App() {
             </span>
           )}
           <span
+            data-band-text="true"
             style={{
               lineHeight: `${bandLinePx}px`,
               minHeight: `${bandLines * bandLinePx}px`,
+              whiteSpace: 'break-spaces',
             }}
-            className={`paper-band-input w-full min-w-0 flex-1 whitespace-pre-wrap break-words ${
+            className={`paper-band-input w-full min-w-0 flex-1 break-words ${
               bandAlign === 'left'
                 ? 'text-left'
                 : bandAlign === 'center'
@@ -2648,9 +2709,10 @@ export function App() {
           style={{
             fontSize: `${bandFontPx}px`,
             lineHeight: `${bandLinePx}px`,
-            height: `${bandLines * bandLinePx}px`,
+            minHeight: `${bandLines * bandLinePx}px`,
+            whiteSpace: 'break-spaces',
           }}
-          className={`paper-band-input m-0 w-full min-w-0 flex-1 resize-none overflow-hidden border-0 bg-transparent p-0 outline-none placeholder:text-slate-400/80 ${
+          className={`paper-band-input m-0 w-full min-w-0 flex-1 resize-none overflow-hidden border-0 bg-transparent p-0 break-words outline-none placeholder:text-slate-400/80 ${
             bandAlign === 'left'
               ? 'text-left'
               : bandAlign === 'center'

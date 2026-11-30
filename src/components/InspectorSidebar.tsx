@@ -984,7 +984,7 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
           <div className="flex items-center justify-between border-b border-[var(--ide-border)] px-3 py-2.5">
             <div>
               <div className="text-xs font-semibold text-[var(--ide-text)]">
-                Penugasan (Tugas)
+                Penugasan
               </div>
               <div className="text-[10.5px] text-[var(--ide-text-muted)]">
                 Kepada, jam, tanggal, bulan, tahun &amp; keterangan
