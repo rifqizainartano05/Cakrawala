@@ -37,13 +37,9 @@ interface CommandPaletteProps {
   onClose: () => void;
 }
 
-type FormatGroupKey = 'document' | 'presentation' | 'spreadsheet';
-type ScopeTab = 'all' | FormatGroupKey;
-
 interface FormatCreateOption {
   id: string;
   kind: DocumentKind | 'scan';
-  group: FormatGroupKey;
   label: string;
   meta: string;
   badge: string;
@@ -54,7 +50,6 @@ const FORMAT_OPTIONS: FormatCreateOption[] = [
   {
     id: 'create-document',
     kind: 'document',
-    group: 'document',
     label: 'New Word Document (.docx)',
     meta: 'Dokumen teks standar A4 & surat/laporan',
     badge: 'CREATE',
@@ -63,7 +58,6 @@ const FORMAT_OPTIONS: FormatCreateOption[] = [
   {
     id: 'create-presentation',
     kind: 'presentation',
-    group: 'presentation',
     label: 'New PowerPoint Presentation (.pptx)',
     meta: 'Deck presentasi widescreen 16:9 multi-slide',
     badge: 'CREATE',
@@ -72,7 +66,6 @@ const FORMAT_OPTIONS: FormatCreateOption[] = [
   {
     id: 'create-spreadsheet',
     kind: 'spreadsheet',
-    group: 'spreadsheet',
     label: 'New Spreadsheet / Data Grid (.csv)',
     meta: 'Tabel grid kolom & rumus finansial',
     badge: 'CREATE',
@@ -81,7 +74,6 @@ const FORMAT_OPTIONS: FormatCreateOption[] = [
   {
     id: 'create-scan',
     kind: 'scan',
-    group: 'document',
     label: 'Scan Dokumen (Alat Scanner)',
     meta: 'Pindai dokumen fisik menggunakan alat scanner atau kamera perangkat',
     badge: 'SCANNER',
@@ -90,11 +82,10 @@ const FORMAT_OPTIONS: FormatCreateOption[] = [
 ];
 
 type PaletteEntry =
-  | { kind: 'create'; id: string; group: FormatGroupKey; opt: FormatCreateOption }
+  | { kind: 'create'; id: string; opt: FormatCreateOption }
   | {
       kind: 'doc';
       id: string;
-      group: FormatGroupKey;
       label: string;
       meta: string;
       docId: string;
@@ -102,18 +93,6 @@ type PaletteEntry =
     }
   | { kind: 'heading'; id: string; label: string; level: number; pos: number }
   | { kind: 'cmd'; id: string; item: CommandItem };
-
-const HISTORY_SECTIONS: { key: FormatGroupKey; title: string }[] = [
-  { key: 'document', title: 'History Dokumen' },
-  { key: 'presentation', title: 'History Slide' },
-  { key: 'spreadsheet', title: 'History Spreadsheet' },
-];
-
-function resolveGroup(kind?: DocumentKind): FormatGroupKey {
-  if (kind === 'presentation') return 'presentation';
-  if (kind === 'spreadsheet') return 'spreadsheet';
-  return 'document';
-}
 
 function buildDocMeta(doc: DocumentRecord): string {
   const rel = formatRelativeTime(doc.updatedAt);
@@ -145,7 +124,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
 }) => {
   const [query, setQuery] = useState('');
   const [paletteMode, setPaletteMode] = useState<'search' | 'command' | 'heading'>('search');
-  const [scopeTab, setScopeTab] = useState<ScopeTab>('all');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -154,7 +132,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     setPaletteMode(
       initialPrefix === '>' ? 'command' : initialPrefix === '@' ? 'heading' : 'search'
     );
-    setScopeTab('all');
     setQuery('');
     setSelectedIndex(0);
     const tid = window.setTimeout(() => {
@@ -200,41 +177,29 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         }));
     }
 
-    const activeGroups =
-      scopeTab === 'all' ? (['document', 'presentation', 'spreadsheet'] as FormatGroupKey[]) : [scopeTab];
+    // Top block: Tools (Dokumen, Slide, Spreadsheet, Scan Dokumen)
+    const createEntries: PaletteEntry[] = FORMAT_OPTIONS.filter(
+      (opt) => !q || `${opt.label} ${opt.meta} ${opt.keywords}`.toLowerCase().includes(q)
+    ).map((opt) => ({
+      kind: 'create' as const,
+      id: opt.id,
+      opt,
+    }));
 
-    // Top block: Create New (Dokumen, Slide, Spreadsheet) & Scan Dokumen
-    const createEntries: PaletteEntry[] = FORMAT_OPTIONS.filter((opt) =>
-      activeGroups.includes(opt.group)
-    )
-      .filter((opt) => !q || `${opt.label} ${opt.meta} ${opt.keywords}`.toLowerCase().includes(q))
-      .map((opt) => ({
-        kind: 'create' as const,
-        id: opt.id,
-        group: opt.group,
-        opt,
+    // Bottom block: Unified History File (all formats merged into one section)
+    const docEntries: PaletteEntry[] = documents
+      .filter((d) => !d.trashed)
+      .filter((d) => !q || d.title.toLowerCase().includes(q))
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+      .slice(0, q ? 12 : 10)
+      .map((d) => ({
+        kind: 'doc' as const,
+        id: `doc-${d.id}`,
+        label: d.title,
+        meta: buildDocMeta(d),
+        docId: d.id,
+        docKind: d.docKind,
       }));
-
-    // Bottom block: Separated History File per format
-    const docEntries: PaletteEntry[] = [];
-    for (const grp of activeGroups) {
-      const groupDocs = documents
-        .filter((d) => !d.trashed && resolveGroup(d.docKind) === grp)
-        .filter((d) => !q || d.title.toLowerCase().includes(q))
-        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
-        .slice(0, q ? 8 : 5)
-        .map((d) => ({
-          kind: 'doc' as const,
-          id: `doc-${d.id}`,
-          group: grp,
-          label: d.title,
-          meta: buildDocMeta(d),
-          docId: d.id,
-          docKind: d.docKind,
-        }));
-
-      docEntries.push(...groupDocs);
-    }
 
     const result: PaletteEntry[] = [...createEntries, ...docEntries];
 
@@ -249,11 +214,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     }
 
     return result;
-  }, [paletteMode, query, scopeTab, deduplicatedCommands, outline, documents]);
+  }, [paletteMode, query, deduplicatedCommands, outline, documents]);
 
   useEffect(() => {
     setSelectedIndex(0);
-  }, [query, paletteMode, scopeTab]);
+  }, [query, paletteMode]);
 
   if (!isOpen) return null;
 
@@ -346,12 +311,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   };
 
   const renderSeparatedGroups = () => {
-    const groupsToShow =
-      scopeTab === 'all' ? HISTORY_SECTIONS : HISTORY_SECTIONS.filter((g) => g.key === scopeTab);
     const createEntries = entries.filter((e) => e.kind === 'create');
-    const hasAnyDoc = groupsToShow.some((grp) =>
-      entries.some((e) => e.kind === 'doc' && e.group === grp.key)
-    );
+    const docEntries = entries.filter((e) => e.kind === 'doc');
     const cmdEntries = entries.filter((e) => e.kind === 'cmd');
 
     return (
@@ -363,10 +324,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           >
             <div className="flex items-center justify-between border-b border-[var(--ide-border)] bg-[var(--ide-bg-shell)] px-3 py-1.5">
               <span className="font-mono text-[10px] font-semibold tracking-wider text-[var(--ide-accent)] uppercase">
-                Buat Baru &amp; Scan Dokumen
+                Tools
               </span>
               <span className="font-mono text-[9.5px] text-[var(--ide-text-muted)]">
-                {createEntries.length} opsi
+                {createEntries.length} item
               </span>
             </div>
             <div className="divide-y divide-[var(--ide-border)]/40">
@@ -378,40 +339,26 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           </section>
         )}
 
-        {hasAnyDoc && (
-          <div className="space-y-2 border-t border-[var(--ide-border)] pt-2.5">
-            <div className="px-1 font-mono text-[10px] font-semibold tracking-wider text-[var(--ide-text-muted)] uppercase">
-              History File
+        {docEntries.length > 0 && (
+          <section
+            data-testid="palette-section-history"
+            className="overflow-hidden rounded-md border border-[var(--ide-border)] bg-[var(--ide-bg-panel)]"
+          >
+            <div className="flex items-center justify-between border-b border-[var(--ide-border)] bg-[var(--ide-bg-shell)] px-3 py-1.5">
+              <span className="font-mono text-[10px] font-semibold tracking-wider text-[var(--ide-text-muted)] uppercase">
+                History File
+              </span>
+              <span className="font-mono text-[9.5px] text-[var(--ide-text-muted)]">
+                {docEntries.length} file
+              </span>
             </div>
-            {groupsToShow.map((grp) => {
-              const docGroupEntries = entries.filter(
-                (e) => e.kind === 'doc' && e.group === grp.key
-              );
-              if (docGroupEntries.length === 0) return null;
-              return (
-                <section
-                  key={grp.key}
-                  data-testid={`palette-section-${grp.key}`}
-                  className="overflow-hidden rounded-md border border-[var(--ide-border)] bg-[var(--ide-bg-panel)]"
-                >
-                  <div className="flex items-center justify-between border-b border-[var(--ide-border)] bg-[var(--ide-bg-shell)] px-3 py-1.5">
-                    <span className="font-mono text-[10px] font-semibold tracking-wider text-[var(--ide-text-muted)] uppercase">
-                      {grp.title}
-                    </span>
-                    <span className="font-mono text-[9.5px] text-[var(--ide-text-muted)]">
-                      {docGroupEntries.length} file
-                    </span>
-                  </div>
-                  <div className="divide-y divide-[var(--ide-border)]/40">
-                    {docGroupEntries.map((entry) => {
-                      const globalIdx = entries.indexOf(entry);
-                      return renderEntryRow(entry, globalIdx);
-                    })}
-                  </div>
-                </section>
-              );
-            })}
-          </div>
+            <div className="divide-y divide-[var(--ide-border)]/40">
+              {docEntries.map((entry) => {
+                const globalIdx = entries.indexOf(entry);
+                return renderEntryRow(entry, globalIdx);
+              })}
+            </div>
+          </section>
         )}
 
         {cmdEntries.length > 0 && (
@@ -499,7 +446,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 ? 'Ketik perintah (Print, Export, Inspector, Find…)'
                 : paletteMode === 'heading'
                   ? 'Cari heading dalam dokumen…'
-                  : 'Cari....'
+                  : 'Cari...'
             }
             className="flex-1 bg-transparent text-[13px] text-[var(--ide-text)] outline-none placeholder:text-[var(--ide-text-muted)]"
           />
@@ -513,34 +460,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             <X className="h-4 w-4" />
           </button>
         </div>
-
-        {/* Category Filter Tabs when in Create/Open mode */}
-        {paletteMode === 'search' && (
-          <div className="flex items-center gap-1 border-b border-[var(--ide-border)] bg-[var(--ide-bg-shell)] px-3 py-1.5 text-[11px]">
-            {(
-              [
-                { id: 'all', label: 'Semua' },
-                { id: 'document', label: 'Dokumen' },
-                { id: 'presentation', label: 'Slide' },
-                { id: 'spreadsheet', label: 'Spreadsheet' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                data-testid={`palette-tab-${tab.id}`}
-                onClick={() => setScopeTab(tab.id)}
-                className={`rounded px-2.5 py-0.5 font-medium transition ${
-                  scopeTab === tab.id
-                    ? 'bg-[var(--ide-accent)] text-white'
-                    : 'text-[var(--ide-text-muted)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        )}
 
         <div className="max-h-[420px] overflow-y-auto">
           {entries.length === 0 ? (

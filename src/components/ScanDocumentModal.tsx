@@ -299,12 +299,10 @@ export const ScanDocumentModal: React.FC<ScanDocumentModalProps> = ({
             </div>
             <div>
               <h2 className="text-sm font-semibold text-[var(--ide-text)]">
-                Scan Dokumen (Alat Scanner &amp; Kamera)
+                Scan Dokumen
               </h2>
               <p className="text-[11px] text-[var(--ide-text-muted)]">
-                {targetDocTitle
-                  ? `Hasil scan dapat disisipkan ke "${targetDocTitle}" atau disimpan sebagai dokumen baru`
-                  : 'Pindai dokumen fisik lewat scanner/kamera dan pertajam otomatis menjadi halaman siap edit'}
+                Pindai dokumen fisik lewat scanner atau kamera menjadi halaman siap pakai
               </p>
             </div>
           </div>
