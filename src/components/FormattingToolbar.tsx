@@ -40,7 +40,6 @@ import {
   ORDERED_LIST_FORMAT_OPTIONS,
   TEXT_COLOR_SWATCHES,
   ZOOM_LEVELS,
-  applyCapsLockToListType,
 } from '../constants/editor';
 import type { EditorMode, HeaderFooterAlignment } from '../types/document';
 
@@ -938,17 +937,12 @@ export const FormattingToolbar: React.FC<FormattingToolbarProps> = ({
                     key={opt.type}
                     type="button"
                     data-testid={`ordered-list-fmt-${opt.type}`}
-                    onClick={(e) => {
-                      const caps = Boolean(e.getModifierState?.('CapsLock'));
-                      const chosen =
-                        caps && (opt.type === 'a' || opt.type === 'i')
-                          ? applyCapsLockToListType(opt.type, true)
-                          : opt.type;
+                    onClick={() => {
                       const chain = editor.chain().focus();
                       if (!editor.isActive('orderedList')) {
                         chain.toggleOrderedList();
                       }
-                      chain.updateAttributes('orderedList', { type: chosen }).run();
+                      chain.updateAttributes('orderedList', { type: opt.type }).run();
                       setOpenPopover(null);
                     }}
                     className={`flex w-full items-center justify-between px-3 py-1.5 text-left text-[11.5px] hover:bg-[var(--ide-bg-hover)] ${

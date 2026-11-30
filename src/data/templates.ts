@@ -1,5 +1,4 @@
 import type { DocumentTemplate } from '../types/document';
-import { buildFullSpreadsheetTable } from '../utils/exportPptx';
 
 export const STARTER_WELCOME_TEMPLATE: DocumentTemplate = {
   id: 'product-spec',
@@ -236,8 +235,8 @@ export const STARTER_WELCOME_TEMPLATE: DocumentTemplate = {
 export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
   {
     id: 'blank',
-    name: 'Blank Document',
-    description: 'Clean A4 document with standard margins and neutral typography.',
+    name: 'Dokumen Kosong',
+    description: 'Kanvas A4 bersih siap tulis dengan margin standar.',
     category: 'General',
     docKind: 'document',
     title: 'Untitled Document',
@@ -247,29 +246,128 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
     },
   },
   {
-    id: 'pitch-deck',
-    name: 'Pitch Deck Slides (16:9)',
-    description: 'Widescreen landscape slide deck ready for .pptx PowerPoint export.',
-    category: 'Work',
-    docKind: 'presentation',
-    title: 'Q4 Product Strategy Deck',
-    pageSetup: {
-      paperSize: 'custom',
-      orientation: 'landscape',
-      marginPreset: 'normal',
-      margins: { top: 0.65, right: 0.85, bottom: 0.65, left: 0.85 },
-      customSize: { widthIn: 10, heightIn: 5.625, unit: 'in' },
-      pageColor: '#FFFFFF',
-      pageless: false,
-    },
+    id: 'resume',
+    name: 'Resume',
+    description: 'Resume ringkas satu kolom ramah ATS untuk lamaran kerja.',
+    category: 'Personal',
+    docKind: 'document',
+    title: 'Resume Profesional',
+    pageSetup: { marginPreset: 'narrow', margins: { top: 0.6, right: 0.65, bottom: 0.6, left: 0.65 } },
     content: {
       type: 'doc',
       content: [
-        { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Slide 1 — Q4 Product Strategy & Roadmap' }] },
+        { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Nadia Pratama' }] },
         {
           type: 'paragraph',
           content: [
-            { type: 'text', marks: [{ type: 'textStyle', attrs: { color: '#4B5563', fontSize: '12pt' } }], text: 'Executive Briefing · Product & Engineering Leadership · November 2026' },
+            {
+              type: 'text',
+              marks: [{ type: 'textStyle', attrs: { color: '#374151', fontSize: '10pt' } }],
+              text: 'Jakarta, Indonesia | nadia.pratama@email.com | +62 812-0000-0000 | linkedin.com/in/npratama',
+            },
+          ],
+        },
+        { type: 'horizontalRule' },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'RINGKASAN PROFESIONAL' }] },
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: 'Software Engineer berpengalaman 5+ tahun dalam membangun aplikasi web modern, antarmuka responsif, dan sistem kolaboratif berskala tinggi.',
+            },
+          ],
+        },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'PENGALAMAN KERJA' }] },
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', marks: [{ type: 'bold' }], text: 'Senior Frontend Engineer — PT Nusantara Digital' },
+            { type: 'text', marks: [{ type: 'textStyle', attrs: { color: '#4B5563' } }], text: ' | Jan 2023 – Sekarang' },
+          ],
+        },
+        {
+          type: 'bulletList',
+          content: [
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Mengembangkan editor dokumen kolaboratif dengan performa render <16ms.' }] }] },
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Memangkas waktu ekspor dokumen PDF & DOCX hingga 60%.' }] }] },
+          ],
+        },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'KEAHLIAN & PENDIDIKAN' }] },
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'TypeScript, React, Node.js, PostgreSQL · S1 Teknik Informatika (2019)' }],
+        },
+      ],
+    },
+  },
+  {
+    id: 'cv',
+    name: 'CV (Curriculum Vitae)',
+    description: 'Daftar riwayat hidup lengkap beserta riwayat pendidikan, proyek, dan keahlian.',
+    category: 'Personal',
+    docKind: 'document',
+    title: 'Curriculum Vitae (CV)',
+    pageSetup: { marginPreset: 'normal', margins: { top: 0.75, right: 0.8, bottom: 0.75, left: 0.8 } },
+    content: {
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'CURRICULUM VITAE' }] },
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', marks: [{ type: 'bold' }], text: 'Raka Mahendra, S.Kom.' },
+            { type: 'text', text: ' — Bandung, Jawa Barat · raka.mahendra@email.com · +62 813-1111-2222' },
+          ],
+        },
+        { type: 'horizontalRule' },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '1. Data Pribadi & Profil' }] },
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'Lulusan Ilmu Komputer dengan fokus pada manajemen produk digital, riset pengguna, dan pengembangan perangkat lunak.' },
+          ],
+        },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '2. Riwayat Pendidikan' }] },
+        {
+          type: 'bulletList',
+          content: [
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'S1 Ilmu Komputer' }, { type: 'text', text: ' — Universitas Padjadjaran (2018 – 2022) · IPK 3.82' }] }] },
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'SMA Negeri 3 Bandung' }, { type: 'text', text: ' (2015 – 2018)' }] }] },
+          ],
+        },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '3. Pengalaman & Sertifikasi' }] },
+        {
+          type: 'bulletList',
+          content: [
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Product Analyst — Studio Cakrawala (2022 – Sekarang)' }] }] },
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Sertifikasi Manajemen Proyek Digital & UI/UX Research (2023)' }] }] },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'brosur',
+    name: 'Brosur',
+    description: 'Brosur promosi produk atau layanan lengkap dengan tabel paket & kontak.',
+    category: 'Work',
+    docKind: 'document',
+    title: 'Brosur Produk & Layanan',
+    pageSetup: { marginPreset: 'narrow', margins: { top: 0.65, right: 0.7, bottom: 0.65, left: 0.7 } },
+    content: {
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { level: 1, textAlign: 'center' },
+          content: [{ type: 'text', text: 'CAKRAWALA WORKSPACE PRO' }],
+        },
+        {
+          type: 'paragraph',
+          attrs: { textAlign: 'center' },
+          content: [
+            { type: 'text', marks: [{ type: 'textStyle', attrs: { color: '#2563EB' } }], text: 'Solusi Terpadu Penulisan Dokumen, Kolaborasi Tim & Ekspor Instan' },
           ],
         },
         {
@@ -279,193 +377,307 @@ export const DOCUMENT_TEMPLATES: DocumentTemplate[] = [
             {
               type: 'paragraph',
               content: [
-                { type: 'text', marks: [{ type: 'bold' }], text: 'Core Thesis: ' },
-                { type: 'text', text: 'Consolidate authoring, review, and multi-format export (.docx, .pptx, .pdf) into one keyboard-first workbench.' },
+                { type: 'text', marks: [{ type: 'bold' }], text: 'Promo Khusus Bulan Ini: ' },
+                { type: 'text', text: 'Gratis uji coba 30 hari untuk tim pendidikan, startup, dan UMKM.' },
               ],
             },
           ],
         },
-        { type: 'pageBreak' },
-        { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Slide 2 — Key Targets & Outcomes' }] },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Keunggulan Utama' }] },
         {
           type: 'bulletList',
           content: [
-            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: '40% Faster Drafting: ' }, { type: 'text', text: 'Reusable AST snippets and instant Command Center creation.' }] }] },
-            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Zero Format Drift: ' }, { type: 'text', text: 'Deterministic pagination and layout fidelity across exports.' }] }] },
-            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Team Review: ' }, { type: 'text', text: 'Inline anchored threads and snapshot history built-in.' }] }] },
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Tata letak halaman presisi siap cetak ke PDF & DOCX.' }] }] },
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Pembagian tugas kolaboratif & penomoran halaman fleksibel.' }] }] },
           ],
         },
-      ],
-    },
-  },
-  {
-    id: 'budget-sheet',
-    name: 'Financial / KPI Data Sheet',
-    description: 'Full-canvas spreadsheet grid layout exportable directly to .csv.',
-    category: 'Work',
-    docKind: 'spreadsheet',
-    title: 'Q4 Budget & KPI Matrix',
-    pageSetup: {
-      paperSize: 'a4',
-      orientation: 'landscape',
-      marginPreset: 'custom',
-      margins: { top: 0, right: 0, bottom: 0, left: 0 },
-      pageColor: '#FFFFFF',
-      pageless: true,
-    },
-    content: buildFullSpreadsheetTable(
-      ['Department', 'Lead', 'Allocated', 'Spent', 'Variance', 'Health', 'Q1 Target', 'Q2 Target', 'Quarter', 'Notes'],
-      [
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Pilihan Paket' }] },
         {
-          cells: ['Cloud & Platform', 'Raka M.', '$24,000', '$21,850', '+$2,150', 'On Track', '$25,000', '$26,000', 'Q4', 'Infra optimization'],
-          colors: [undefined, undefined, undefined, undefined, undefined, '#ECFDF5'],
-        },
-        {
-          cells: ['Design & Research', 'Dina S.', '$15,000', '$14,900', '+$100', 'Monitor', '$15,000', '$16,000', 'Q4', 'Usability testing'],
-          colors: [undefined, undefined, undefined, undefined, undefined, '#FFFBEB'],
-        },
-        {
-          cells: ['Core Engineering', 'Budi K.', '$38,000', '$34,200', '+$3,800', 'On Track', '$38,000', '$40,000', 'Q4', 'Release cycle'],
-          colors: [undefined, undefined, undefined, undefined, undefined, '#ECFDF5'],
-        },
-      ]
-    ),
-  },
-  {
-    id: 'api-rfc',
-    name: 'Technical API / RFC Spec',
-    description: 'Pageless engineering spec with code blocks, schema contracts, and caveats.',
-    category: 'Work',
-    docKind: 'spec',
-    title: 'RFC-014 — Document Sync Protocol',
-    pageSetup: {
-      pageless: true,
-      pageColor: '#FFFFFF',
-    },
-    content: {
-      type: 'doc',
-      content: [
-        { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'RFC-014: Realtime Document Sync Protocol' }] },
-        {
-          type: 'callout',
-          attrs: { variant: 'warning' },
-          content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Status: ' }, { type: 'text', text: 'Draft for Engineering Review — Target v2.1' }] }],
-        },
-        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '1. Endpoint Contract' }] },
-        {
-          type: 'codeBlock',
-          content: [{ type: 'text', text: 'POST /v2/documents/{id}/snapshots\nContent-Type: application/json\n\n{\n  "versionTag": "v2.1.0",\n  "author": "nadia@cakrawala.local"\n}' }],
-        },
-        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '2. Rollout Checklist' }] },
-        {
-          type: 'taskList',
+          type: 'table',
           content: [
-            { type: 'taskItem', attrs: { checked: true }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Define deterministic JSON AST schema' }] }] },
-            { type: 'taskItem', attrs: { checked: false }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Benchmark 10k-word diff serialization' }] }] },
+            {
+              type: 'tableRow',
+              content: [
+                { type: 'tableHeader', attrs: { backgroundColor: '#EFF6FF' }, content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Paket' }] }] },
+                { type: 'tableHeader', attrs: { backgroundColor: '#EFF6FF' }, content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Fitur Utama' }] }] },
+                { type: 'tableHeader', attrs: { backgroundColor: '#EFF6FF' }, content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Harga' }] }] },
+              ],
+            },
+            {
+              type: 'tableRow',
+              content: [
+                { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Personal' }] }] },
+                { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Dokumen & ekspor tak terbatas' }] }] },
+                { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Gratis' }] }] },
+              ],
+            },
+            {
+              type: 'tableRow',
+              content: [
+                { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Tim / Bisnis' }] }] },
+                { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Kolaborasi tautan, tugas & template kustom' }] }] },
+                { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Rp 79.000/bln' }] }] },
+              ],
+            },
           ],
         },
+        { type: 'paragraph', attrs: { textAlign: 'center' }, content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Hubungi Kami: halo@cakrawala.id · +62 21-555-0199' }] },
       ],
     },
   },
   {
-    id: 'resume',
-    name: 'CV / Resume (ATS-Friendly)',
-    description: 'Single-column ATS-compliant CV layout with tight margins and clear sections.',
-    category: 'Personal',
+    id: 'surat',
+    name: 'Surat',
+    description: 'Format surat resmi atau lamaran kerja lengkap dengan kop, perihal, dan tanda tangan.',
+    category: 'General',
     docKind: 'document',
-    title: 'ATS Resume — Senior Software Engineer',
-    pageSetup: { marginPreset: 'narrow', margins: { top: 0.6, right: 0.65, bottom: 0.6, left: 0.65 } },
+    title: 'Surat Resmi',
+    pageSetup: { marginPreset: 'normal', margins: { top: 1, right: 1, bottom: 1, left: 1 } },
     content: {
       type: 'doc',
       content: [
-        { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Nadia Pratama' }] },
+        { type: 'paragraph', attrs: { textAlign: 'right' }, content: [{ type: 'text', text: 'Jakarta, 30 November 2026' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Nomor   : 014/SR/XI/2026' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Perihal : Permohonan Kerja Sama / Undangan Resmi' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Kepada Yth. Bapak/Ibu Pimpinan\nDi Tempat' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Dengan hormat,' }] },
         {
           type: 'paragraph',
           content: [
-            { type: 'text', marks: [{ type: 'textStyle', attrs: { color: '#374151', fontSize: '10pt' } }], text: 'Jakarta, Indonesia | nadia.pratama@example.com | +62 812-0000-0000 | linkedin.com/in/npratama' },
+            {
+              type: 'text',
+              text: 'Melalui surat ini, kami bermaksud menyampaikan permohonan koordinasi terkait agenda pelaksanaan program kerja triwulan mendatang agar dapat berjalan lancar sesuai target bersama.',
+            },
           ],
-        },
-        { type: 'horizontalRule' },
-        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'PROFESSIONAL SUMMARY' }] },
-        {
-          type: 'paragraph',
-          content: [
-            { type: 'text', text: 'Senior Full-Stack Engineer with 7+ years of experience building scalable web applications, collaborative document workflows, and high-throughput TypeScript/Node.js systems serving 140K+ monthly active users.' },
-          ],
-        },
-        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'WORK EXPERIENCE' }] },
-        {
-          type: 'paragraph',
-          content: [
-            { type: 'text', marks: [{ type: 'bold' }], text: 'Staff Frontend Architect — Nusantara Cloud' },
-            { type: 'text', marks: [{ type: 'textStyle', attrs: { color: '#4B5563' } }], text: ' | Jakarta (Jan 2023 – Present)' },
-          ],
-        },
-        {
-          type: 'bulletList',
-          content: [
-            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Architected collaborative rich-text editing platform serving 140,000+ monthly active users with 99.95% uptime.' }] }] },
-            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Reduced PDF and DOCX export latency by 68% through deterministic AST streaming conversion.' }] }] },
-          ],
-        },
-        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'EDUCATION' }] },
-        {
-          type: 'paragraph',
-          content: [
-            { type: 'text', marks: [{ type: 'bold' }], text: 'B.Sc. in Computer Science — Institut Teknologi Bandung' },
-            { type: 'text', marks: [{ type: 'textStyle', attrs: { color: '#4B5563' } }], text: ' (2015 – 2019)' },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    id: 'executive-proposal',
-    name: 'Executive Brief (Warm Ivory)',
-    description: 'Warm serif editorial brief on Ivory paper with scope table & sign-off.',
-    category: 'Personal',
-    docKind: 'document',
-    title: 'Executive Partnership Brief',
-    pageSetup: {
-      paperSize: 'a4',
-      orientation: 'portrait',
-      marginPreset: 'wide',
-      margins: { top: 1, right: 1.25, bottom: 1, left: 1.25 },
-      pageColor: '#FAF8F5',
-      pageless: false,
-    },
-    content: {
-      type: 'doc',
-      content: [
-        {
-          type: 'paragraph',
-          attrs: { textAlign: 'right' },
-          content: [{ type: 'text', marks: [{ type: 'textStyle', attrs: { fontFamily: 'Georgia, "Times New Roman", serif' } }], text: 'Jakarta, November 30, 2026' }],
-        },
-        {
-          type: 'heading',
-          attrs: { level: 1 },
-          content: [{ type: 'text', marks: [{ type: 'textStyle', attrs: { fontFamily: 'Georgia, "Times New Roman", serif' } }], text: 'Executive Partnership Memorandum' }],
         },
         {
           type: 'paragraph',
           content: [
             {
               type: 'text',
-              marks: [{ type: 'textStyle', attrs: { fontFamily: 'Georgia, "Times New Roman", serif' } }],
-              text: 'This brief formalizes the scope, quarterly deliverables, and governance cadence between both engineering teams for the upcoming fiscal year.',
+              text: 'Demikian surat ini kami sampaikan. Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih.',
             },
           ],
         },
-        { type: 'horizontalRule' },
+        { type: 'paragraph', attrs: { textAlign: 'right' }, content: [{ type: 'text', text: 'Hormat kami,\n\n\n( Nama Lengkap & Jabatan )' }] },
+      ],
+    },
+  },
+  {
+    id: 'catatan',
+    name: 'Catatan',
+    description: 'Catatan rapat atau catatan materi harian dengan poin ringkas dan daftar tugas.',
+    category: 'Personal',
+    docKind: 'document',
+    title: 'Catatan Rapat & Materi',
+    content: {
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Catatan Rapat Mingguan' }] },
         {
           type: 'paragraph',
           content: [
-            { type: 'text', marks: [{ type: 'textStyle', attrs: { fontFamily: 'Georgia, "Times New Roman", serif' } }, { type: 'bold' }], text: 'Approved by: Director of Engineering' },
+            { type: 'text', marks: [{ type: 'textStyle', attrs: { color: '#6B7280' } }], text: 'Tanggal: 30 November 2026 · Peserta: Tim Inti · Lokasi: Ruang Diskusi' },
+          ],
+        },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Poin Pembahasan' }] },
+        {
+          type: 'bulletList',
+          content: [
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Evaluasi progres mingguan dan kendala teknis lapangan.' }] }] },
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Penjadwalan ulang tenggat penyusunan laporan akhir.' }] }] },
+          ],
+        },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Daftar Tindak Lanjut' }] },
+        {
+          type: 'taskList',
+          content: [
+            { type: 'taskItem', attrs: { checked: true }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Finalisasi bahan presentasi utama' }] }] },
+            { type: 'taskItem', attrs: { checked: false }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Bagikan tautan dokumen ke seluruh anggota' }] }] },
           ],
         },
       ],
     },
   },
-  STARTER_WELCOME_TEMPLATE,
+  {
+    id: 'proposal',
+    name: 'Proposal',
+    description: 'Proposal kegiatan atau bisnis terstruktur lengkap dengan latar belakang & rincian anggaran.',
+    category: 'Work',
+    docKind: 'document',
+    title: 'Proposal Kegiatan & Proyek',
+    headerFooter: {
+      showPageNumbers: true,
+      pageNumberPosition: 'footer',
+      pageNumberFormat: 'arabic',
+      hidePageNumberOnFirstPage: true,
+    },
+    content: {
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'PROPOSAL KEGIATAN & PENGEMBANGAN' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Diajukan Oleh: Tim Pelaksana Program · November 2026' }] },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '1. Latar Belakang' }] },
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: 'Proposal ini disusun untuk memberikan gambaran komprehensif mengenai tujuan, metode pelaksanaan, jadwal kerja, serta kebutuhan anggaran proyek.',
+            },
+          ],
+        },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '2. Tujuan Pelaksanaan' }] },
+        {
+          type: 'orderedList',
+          content: [
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Meningkatkan efisiensi alur kerja dokumentasi.' }] }] },
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Menyediakan standar laporan dan evaluasi yang terukur.' }] }] },
+          ],
+        },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '3. Rincian Anggaran Biaya (RAB)' }] },
+        {
+          type: 'table',
+          content: [
+            {
+              type: 'tableRow',
+              content: [
+                { type: 'tableHeader', attrs: { backgroundColor: '#F3F4F6' }, content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Komponen' }] }] },
+                { type: 'tableHeader', attrs: { backgroundColor: '#F3F4F6' }, content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Volume' }] }] },
+                { type: 'tableHeader', attrs: { backgroundColor: '#F3F4F6' }, content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Estimasi Biaya' }] }] },
+              ],
+            },
+            {
+              type: 'tableRow',
+              content: [
+                { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Persiapan & Operasional' }] }] },
+                { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: '1 Paket' }] }] },
+                { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Rp 5.000.000' }] }] },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    id: 'laporan',
+    name: 'Laporan',
+    description: 'Laporan kerja atau laporan kemajuan resmi dengan tabel progres & penomoran halaman.',
+    category: 'Work',
+    docKind: 'document',
+    title: 'Laporan Progres & Evaluasi',
+    headerFooter: {
+      showPageNumbers: true,
+      pageNumberPosition: 'footer',
+      pageNumberFormat: 'arabic',
+    },
+    content: {
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'LAPORAN PELAKSANAAN KERJA' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Periode: November 2026 · Disusun oleh Tim Operasional' }] },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '1. Ringkasan Eksekutif' }] },
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: 'Seluruh target utama pada periode berjalan berhasil dicapai sebesar 95% sesuai indikator kinerja yang ditetapkan.',
+            },
+          ],
+        },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '2. Tabel Pencapaian' }] },
+        {
+          type: 'table',
+          content: [
+            {
+              type: 'tableRow',
+              content: [
+                { type: 'tableHeader', attrs: { backgroundColor: '#F3F4F6' }, content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Kegiatan' }] }] },
+                { type: 'tableHeader', attrs: { backgroundColor: '#F3F4F6' }, content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Target' }] }] },
+                { type: 'tableHeader', attrs: { backgroundColor: '#F3F4F6' }, content: [{ type: 'paragraph', content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'Status' }] }] },
+              ],
+            },
+            {
+              type: 'tableRow',
+              content: [
+                { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Penyusunan Dokumentasi' }] }] },
+                { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: '100%' }] }] },
+                { type: 'tableCell', attrs: { backgroundColor: '#ECFDF5' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Selesai' }] }] },
+              ],
+            },
+          ],
+        },
+        { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '3. Kesimpulan & Rekomendasi' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Pertahankan ritme evaluasi berkala dan dokumentasi terstandar untuk periode berikutnya.' }] },
+      ],
+    },
+  },
+  {
+    id: 'skripsi',
+    name: 'Skripsi',
+    description: 'Struktur penulisan skripsi (Halaman Judul, Kata Pengantar, Bab I) dengan halaman terpisah.',
+    category: 'General',
+    docKind: 'document',
+    title: 'Naskah Skripsi',
+    pageSetup: { marginPreset: 'custom', margins: { top: 1.18, right: 1.18, bottom: 1.18, left: 1.57 } },
+    headerFooter: {
+      showPageNumbers: true,
+      pageNumberPosition: 'footer',
+      pageNumberFormat: 'arabic',
+      hidePageNumberOnFirstPage: true,
+    },
+    content: {
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { level: 1, textAlign: 'center' },
+          content: [{ type: 'text', text: 'ANALISIS PENGEMBANGAN SISTEM DOKUMEN KOLABORATIF BERBASIS WEB' }],
+        },
+        {
+          type: 'paragraph',
+          attrs: { textAlign: 'center' },
+          content: [{ type: 'text', marks: [{ type: 'bold' }], text: 'SKRIPSI' }],
+        },
+        {
+          type: 'paragraph',
+          attrs: { textAlign: 'center' },
+          content: [{ type: 'text', text: 'Diajukan untuk Memenuhi Salah Satu Syarat Memperoleh Gelar Sarjana\n\nOleh:\nNama Mahasiswa\nNIM. 2022010001\n\nPROGRAM STUDI TEKNIK INFORMATIKA\nFAKULTAS ILMU KOMPUTER\n2026' }],
+        },
+        { type: 'pageBreak' },
+        { type: 'heading', attrs: { level: 2, textAlign: 'center' }, content: [{ type: 'text', text: 'KATA PENGANTAR' }] },
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: 'Puji syukur ke hadirat Tuhan Yang Maha Esa atas terselesaikannya naskah skripsi ini. Penulis mengucapkan terima kasih kepada dosen pembimbing, keluarga, serta seluruh pihak yang telah membantu penyusunan penelitian ini.',
+            },
+          ],
+        },
+        { type: 'pageBreak' },
+        { type: 'heading', attrs: { level: 2, textAlign: 'center' }, content: [{ type: 'text', text: 'BAB I\nPENDAHULUAN' }] },
+        { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: '1.1 Latar Belakang' }] },
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: 'Perkembangan teknologi pengolahan dokumen menuntut tata letak halaman yang konsisten antara tampilan editor dan dokumen cetak.',
+            },
+          ],
+        },
+        { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: '1.2 Rumusan Masalah' }] },
+        {
+          type: 'orderedList',
+          content: [
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Bagaimana merancang tata letak dokumen dengan penomoran halaman yang konsisten?' }] }] },
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Bagaimana memastikan hasil ekspor PDF dan DOCX tetap presisi?' }] }] },
+          ],
+        },
+      ],
+    },
+  },
 ];

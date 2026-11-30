@@ -533,7 +533,10 @@ export async function exportAsDocx(doc: DocumentRecord): Promise<void> {
 
   const buildBandParagraphs = (pos: 'header' | 'footer', pageNum = 2): Paragraph[] => {
     const slots = resolveBandSlots(doc.headerFooter, pos, undefined, pageNum);
-    const hasNum = doc.headerFooter.showPageNumbers && doc.headerFooter.pageNumberPosition === pos;
+    const hasNum =
+      doc.headerFooter.showPageNumbers &&
+      doc.headerFooter.pageNumberPosition === pos &&
+      !(doc.headerFooter.hidePageNumberOnFirstPage && pageNum === 1);
     const numAlign = doc.headerFooter.pageNumberAlign || 'right';
     const hasAny = Boolean(slots.left || slots.center || slots.right || hasNum);
     if (!hasAny) return [];
@@ -554,12 +557,15 @@ export async function exportAsDocx(doc: DocumentRecord): Promise<void> {
     return out;
   };
 
+  const useFirstPageOverride = Boolean(
+    doc.headerFooter.differentFirstPage || doc.headerFooter.hidePageNumberOnFirstPage
+  );
   const headerChildren = buildBandParagraphs('header', 2);
   const footerChildren = buildBandParagraphs('footer', 2);
-  const firstHeaderChildren = doc.headerFooter.differentFirstPage
+  const firstHeaderChildren = useFirstPageOverride
     ? buildBandParagraphs('header', 1)
     : [];
-  const firstFooterChildren = doc.headerFooter.differentFirstPage
+  const firstFooterChildren = useFirstPageOverride
     ? buildBandParagraphs('footer', 1)
     : [];
 
@@ -587,7 +593,7 @@ export async function exportAsDocx(doc: DocumentRecord): Promise<void> {
     sections: [
       {
         properties: {
-          titlePage: Boolean(doc.headerFooter.differentFirstPage),
+          titlePage: useFirstPageOverride,
           page: {
             size: {
               width: convertInchesToTwip(widthIn),
@@ -606,7 +612,7 @@ export async function exportAsDocx(doc: DocumentRecord): Promise<void> {
           headerChildren.length > 0 || firstHeaderChildren.length > 0
             ? {
                 ...(headerChildren.length > 0 ? { default: new Header({ children: headerChildren }) } : {}),
-                ...(doc.headerFooter.differentFirstPage
+                ...(useFirstPageOverride
                   ? { first: new Header({ children: firstHeaderChildren.length > 0 ? firstHeaderChildren : [new Paragraph('')] }) }
                   : {}),
               }
@@ -615,7 +621,7 @@ export async function exportAsDocx(doc: DocumentRecord): Promise<void> {
           footerChildren.length > 0 || firstFooterChildren.length > 0
             ? {
                 ...(footerChildren.length > 0 ? { default: new Footer({ children: footerChildren }) } : {}),
-                ...(doc.headerFooter.differentFirstPage
+                ...(useFirstPageOverride
                   ? { first: new Footer({ children: firstFooterChildren.length > 0 ? firstFooterChildren : [new Paragraph('')] }) }
                   : {}),
               }

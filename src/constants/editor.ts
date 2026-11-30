@@ -421,6 +421,8 @@ export const DEFAULT_HEADER_FOOTER: HeaderFooterConfig = {
   pageNumberPosition: 'footer',
   pageNumberFormat: 'arabic',
   pageNumberAlign: 'right',
+  pageNumberStart: 1,
+  hidePageNumberOnFirstPage: false,
   headerAlign: 'left',
   footerAlign: 'left',
 };
@@ -504,16 +506,6 @@ export function applyCapsLockToFormat(
   return format;
 }
 
-export function promoteLowercaseWithCapsLock(
-  format: PageNumberFormat,
-  capsLockOn: boolean
-): PageNumberFormat {
-  if (!capsLockOn) return format;
-  if (format === 'roman-lower') return 'roman-upper';
-  if (format === 'alpha-lower') return 'alpha-upper';
-  return format;
-}
-
 export function applyCapsLockToListType(listType: string, capsLockOn: boolean): string {
   if (capsLockOn) {
     if (listType === 'a') return 'A';
@@ -525,8 +517,13 @@ export function applyCapsLockToListType(listType: string, capsLockOn: boolean): 
   return listType;
 }
 
-export function formatPageNumber(pageNum: number, format: PageNumberFormat = 'arabic'): string {
-  const n = Math.max(1, Math.floor(pageNum));
+export function formatPageNumber(
+  pageNum: number,
+  format: PageNumberFormat = 'arabic',
+  startNum = 1
+): string {
+  const start = Math.max(1, Math.floor(Number(startNum) || 1));
+  const n = Math.max(1, Math.floor(pageNum) + start - 1);
   switch (format) {
     case 'arabic-padded':
       return String(n).padStart(2, '0');
@@ -542,6 +539,16 @@ export function formatPageNumber(pageNum: number, format: PageNumberFormat = 'ar
     default:
       return String(n);
   }
+}
+
+export function resolvePageNumberLabel(
+  hf: HeaderFooterConfig,
+  pos: 'header' | 'footer',
+  pageNum: number
+): string {
+  if (!hf.showPageNumbers || hf.pageNumberPosition !== pos) return '';
+  if (hf.hidePageNumberOnFirstPage && pageNum === 1) return '';
+  return formatPageNumber(pageNum, hf.pageNumberFormat, hf.pageNumberStart || 1);
 }
 
 export function resolveUnifiedBand(

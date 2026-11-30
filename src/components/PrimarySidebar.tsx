@@ -7,7 +7,6 @@ import {
   FileText,
   FolderOpen,
   ListPlus,
-  Plus,
   Presentation,
   RotateCcw,
   Search,
@@ -19,11 +18,7 @@ import {
 } from 'lucide-react';
 import { DOCUMENT_TEMPLATES } from '../data/templates';
 import type { DocumentKind, DocumentRecord, DocumentTemplate, HeadingOutlineItem } from '../types/document';
-import {
-  DOCUMENT_SNIPPETS,
-  searchAcrossDocuments,
-  type DocumentSnippet,
-} from '../utils/documentDiagnostics';
+import { searchAcrossDocuments } from '../utils/documentDiagnostics';
 import { computeDocumentStats, formatRelativeTime } from '../utils/storage';
 import type { ActivityView } from './ActivityBar';
 
@@ -41,7 +36,6 @@ interface PrimarySidebarProps {
   activeHeadingId: string | null;
   onJumpToHeading: (pos: number) => void;
   onInsertToc: () => void;
-  onInsertSnippet: (snippet: DocumentSnippet) => void;
   onPickTemplate: (tpl: DocumentTemplate) => void;
   onSelectDoc: (id: string) => void;
   onOpenSearchMatch: (docId: string, query: string) => void;
@@ -97,7 +91,6 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
   activeHeadingId,
   onJumpToHeading,
   onInsertToc,
-  onInsertSnippet,
   onPickTemplate,
   onSelectDoc,
   onOpenSearchMatch,
@@ -457,42 +450,13 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
         </div>
       )}
 
-      {/* View 4: Snippets & Templates */}
+      {/* View 4: Templates (Blocks section removed cleanly) */}
       {activeView === 'snippets' && (
-        <div className="flex-1 space-y-4 overflow-y-auto p-2.5">
+        <div className="flex-1 space-y-3 overflow-y-auto p-2.5">
           <div>
             <div className="mb-1.5 flex items-center justify-between px-1">
               <span className="text-[10.5px] font-semibold tracking-[0.06em] text-[var(--ide-text-muted)]">
-                INSERT BLOCK SNIPPETS
-              </span>
-            </div>
-            <div className="space-y-1">
-              {DOCUMENT_SNIPPETS.map((sn) => (
-                <button
-                  key={sn.id}
-                  type="button"
-                  disabled={!canEdit}
-                  onClick={() => onInsertSnippet(sn)}
-                  className="group flex w-full items-start gap-2 rounded-[5px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/60 p-2 text-left transition hover:border-[var(--ide-accent)]/60 hover:bg-[var(--ide-bg-elevated)] disabled:opacity-40"
-                >
-                  <Plus className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ide-accent)]" />
-                  <div className="min-w-0">
-                    <div className="text-[11.5px] font-semibold text-[var(--ide-text)]">
-                      {sn.name}
-                    </div>
-                    <div className="mt-0.5 text-[10.5px] leading-snug text-[var(--ide-text-muted)]">
-                      {sn.description}
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="border-t border-[var(--ide-border)] pt-3">
-            <div className="mb-1.5 flex items-center justify-between px-1">
-              <span className="text-[10.5px] font-semibold tracking-[0.06em] text-[var(--ide-text-muted)]">
-                TEMPLATES & AI
+                TEMPLATES
               </span>
               <button
                 type="button"
@@ -502,11 +466,12 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
                 Gallery
               </button>
             </div>
-            <div className="space-y-1">
+            <div data-testid="sidebar-templates-list" className="space-y-1">
               {DOCUMENT_TEMPLATES.map((tpl) => (
                 <button
                   key={tpl.id}
                   type="button"
+                  data-template-id={tpl.id}
                   onClick={() => onPickTemplate(tpl)}
                   className="flex w-full items-center justify-between rounded-[4px] border border-transparent px-2 py-1.5 text-left text-[11.5px] text-[var(--ide-text-secondary)] transition hover:border-[var(--ide-border)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
                 >

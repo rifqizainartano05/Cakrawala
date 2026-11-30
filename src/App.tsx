@@ -43,9 +43,8 @@ import {
   PAGE_NUMBER_FORMAT_OPTIONS,
   applyCapsLockToFormat,
   applyCapsLockToListType,
-  formatPageNumber,
-  promoteLowercaseWithCapsLock,
   resolveOrientedDimensions,
+  resolvePageNumberLabel,
   resolveUnifiedBand,
 } from './constants/editor';
 import { DOCUMENT_TEMPLATES } from './data/templates';
@@ -101,7 +100,6 @@ import {
   formatA1Ref,
   spreadsheetToJsonTable,
 } from './utils/spreadsheetEngine';
-import { type DocumentSnippet } from './utils/documentDiagnostics';
 import {
   createShareUrl,
   parseShareFromHash,
@@ -1472,16 +1470,6 @@ export function App() {
     [focusMode]
   );
 
-  const handleInsertSnippet = useCallback(
-    (snippet: DocumentSnippet) => {
-      if (!editor || mode !== 'editing') return;
-      if (isWelcomeActive) activateTab(activeDoc.id);
-      editor.chain().focus().insertContent(structuredClone(snippet.content)).run();
-      notify(`Inserted "${snippet.name}"`);
-    },
-    [editor, mode, isWelcomeActive, activateTab, activeDoc.id, notify]
-  );
-
   const openCommandPaletteWith = useCallback((prefix: '' | '>' | '@' = '') => {
     setCommandPalettePrefix(prefix);
     setCommandPaletteOpen(true);
@@ -2640,10 +2628,7 @@ export function App() {
     const bandText = resolved.text;
     const bandAlign = resolved.align;
 
-    const numStr =
-      hf.showPageNumbers && hf.pageNumberPosition === pos
-        ? formatPageNumber(pageNum, hf.pageNumberFormat)
-        : '';
+    const numStr = resolvePageNumberLabel(hf, pos, pageNum);
     const numAlign = hf.pageNumberAlign || 'right';
 
     const hasAnyVisible = Boolean(bandText.trim() || numStr);
@@ -2675,14 +2660,15 @@ export function App() {
       ? 'Header'
       : 'Footer';
 
-    const selectPageNumberFormat = (
-      rawFmt: PageNumberFormat,
-      capsHint: boolean
-    ) => {
-      const resolvedFmt = promoteLowercaseWithCapsLock(rawFmt, capsHint);
+    const selectPageNumberFormat = (rawFmt: PageNumberFormat) => {
       updateActiveDoc((d) => ({
         ...d,
-        headerFooter: { ...d.headerFooter, pageNumberFormat: resolvedFmt },
+        headerFooter: {
+          ...d.headerFooter,
+          showPageNumbers: true,
+          pageNumberPosition: pos,
+          pageNumberFormat: rawFmt,
+        },
       }));
       setBandNumMenu(null);
     };
@@ -2700,20 +2686,20 @@ export function App() {
       const verticalPos =
         source === 'strip'
           ? pos === 'header'
-            ? 'top-full mt-1'
-            : 'bottom-full mb-1'
+            ? 'top-[calc(100%+10px)]'
+            : 'bottom-[calc(100%+10px)]'
           : pos === 'header'
-          ? 'top-full mt-1'
-          : 'bottom-full mb-1';
+          ? 'top-full mt-1.5'
+          : 'bottom-full mb-1.5';
       return (
         <div
           data-testid="band-num-format-menu"
           data-band-num-wrap="true"
           onMouseDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
-          className={`no-print absolute right-0 z-50 w-52 rounded-md border border-slate-200 bg-white p-1 text-slate-800 shadow-xl ${verticalPos}`}
+          className={`no-print absolute right-0 z-50 w-64 rounded-md border border-slate-200 bg-white p-1.5 text-slate-800 shadow-xl ${verticalPos}`}
         >
-          <div className="flex items-center justify-between border-b border-slate-100 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+          <div className="mb-1 flex items-center justify-between border-b border-slate-100 px-1.5 pb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
             <span>Format Nomor</span>
             {capsLockOn && (
               <span
@@ -2724,25 +2710,40 @@ export function App() {
               </span>
             )}
           </div>
-          <div className="py-0.5">
+          <div className="grid grid-cols-2 gap-1">
             {PAGE_NUMBER_FORMAT_OPTIONS.map((opt) => (
               <button
                 key={opt.v}
                 type="button"
                 data-testid={`band-num-fmt-${opt.v}`}
-                onClick={(e) => {
-                  const caps = Boolean(capsLockOn || e.getModifierState?.('CapsLock'));
-                  selectPageNumberFormat(opt.v, caps);
-                }}
-                className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-[11.5px] hover:bg-slate-100 ${
+                onClick={() => selectPageNumberFormat(opt.v)}
+                className={`flex flex-col rounded px-2 py-1 text-left transition hover:bg-slate-100 ${
                   curFmt === opt.v ? 'bg-blue-50 font-semibold text-[#1a73e8]' : 'text-slate-700'
                 }`}
               >
-                <span className="font-mono">{opt.label}</span>
-                <span className="text-[10px] text-slate-500">{opt.desc}</span>
+                <span className="font-mono text-[11px]">{opt.shortLabel}</span>
+                <span className="text-[9.5px] text-slate-500">{opt.desc}</span>
               </button>
             ))}
           </div>
+          {hf.showPageNumbers && hf.pageNumberPosition === pos && (
+            <div className="mt-1 border-t border-slate-100 pt-1">
+              <button
+                type="button"
+                data-testid="band-num-disable-btn"
+                onClick={() => {
+                  updateActiveDoc((d) => ({
+                    ...d,
+                    headerFooter: { ...d.headerFooter, showPageNumbers: false },
+                  }));
+                  setBandNumMenu(null);
+                }}
+                className="block w-full rounded px-2 py-1 text-left text-[11px] font-medium text-red-600 hover:bg-red-50"
+              >
+                Matikan nomor halaman
+              </button>
+            </div>
+          )}
         </div>
       );
     };
@@ -2778,10 +2779,11 @@ export function App() {
             onClick={(e) => {
               e.stopPropagation();
               setBandOptionsOpen(false);
+              const targetSource: 'number' | 'strip' = isActiveBand ? 'strip' : 'number';
               setBandNumMenu((prev) =>
-                prev?.pos === pos && prev?.pageNum === pageNum && prev?.source === 'number'
+                prev?.pos === pos && prev?.pageNum === pageNum && prev?.source === targetSource
                   ? null
-                  : { source: 'number', pos, pageNum }
+                  : { source: targetSource, pos, pageNum }
               );
             }}
             className="paper-band-input inline-flex cursor-pointer items-center rounded px-1 font-mono transition hover:bg-blue-50/90 hover:text-[#1a73e8]"
@@ -2956,36 +2958,53 @@ export function App() {
             />
             <span>Halaman pertama berbeda</span>
           </label>
-          {hf.showPageNumbers && hf.pageNumberPosition === pos && (
-            <div data-band-num-wrap="true" className="relative inline-flex items-center">
-              <button
-                type="button"
-                data-testid="band-strip-num-btn"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  setCapsLockOn(Boolean(e.getModifierState?.('CapsLock')));
-                }}
-                onClick={() => {
-                  setBandOptionsOpen(false);
+          <div data-band-num-wrap="true" className="relative inline-flex items-center">
+            <button
+              type="button"
+              data-testid="band-strip-num-btn"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setCapsLockOn(Boolean(e.getModifierState?.('CapsLock')));
+              }}
+              onClick={() => {
+                setBandOptionsOpen(false);
+                if (!hf.showPageNumbers || hf.pageNumberPosition !== pos) {
+                  updateActiveDoc((d) => ({
+                    ...d,
+                    headerFooter: {
+                      ...d.headerFooter,
+                      showPageNumbers: true,
+                      pageNumberPosition: pos,
+                    },
+                  }));
+                  setBandNumMenu({ source: 'strip', pos, pageNum });
+                } else {
                   setBandNumMenu((prev) =>
                     prev?.pos === pos && prev?.pageNum === pageNum && prev?.source === 'strip'
                       ? null
                       : { source: 'strip', pos, pageNum }
                   );
-                }}
-                className="inline-flex items-center gap-1 rounded border border-slate-300/80 bg-white/80 px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#1a73e8] hover:bg-blue-50"
-              >
-                <span>
-                  Nomor:{' '}
-                  {PAGE_NUMBER_FORMAT_OPTIONS.find(
-                    (o) => o.v === (hf.pageNumberFormat || 'arabic')
-                  )?.shortLabel || '1,2,3'}
-                </span>
-                <ChevronDown className="h-3 w-3" />
-              </button>
-              {renderPageNumberMenu('strip')}
-            </div>
-          )}
+                }
+              }}
+              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10.5px] font-medium transition ${
+                hf.showPageNumbers && hf.pageNumberPosition === pos
+                  ? 'border-[#1a73e8]/40 bg-blue-50 font-mono text-[#1a73e8] hover:bg-blue-100/70'
+                  : 'border-slate-300/80 bg-white/80 text-slate-700 hover:bg-blue-50 hover:text-[#1a73e8]'
+              }`}
+            >
+              <span>
+                {hf.showPageNumbers && hf.pageNumberPosition === pos
+                  ? `Nomor: ${
+                      PAGE_NUMBER_FORMAT_OPTIONS.find(
+                        (o) => o.v === (hf.pageNumberFormat || 'arabic')
+                      )?.shortLabel || '1,2,3'
+                    }`
+                  : '+ Nomor halaman'}
+              </span>
+              <ChevronDown className="h-3 w-3" />
+            </button>
+            {renderPageNumberMenu('strip')}
+          </div>
           <div className="relative">
             <button
               type="button"
@@ -3179,7 +3198,6 @@ export function App() {
               activeHeadingId={activeHeadingId}
               onJumpToHeading={handleJumpToPos}
               onInsertToc={headerActions.onInsertToc}
-              onInsertSnippet={handleInsertSnippet}
               onPickTemplate={handlePickTemplate}
               onSelectDoc={handleSelectDoc}
               onOpenSearchMatch={handleOpenSearchMatch}

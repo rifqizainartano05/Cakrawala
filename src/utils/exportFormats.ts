@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
 import type { Editor } from '@tiptap/react';
-import { formatPageNumber, resolveBandSlots, resolveOrientedDimensions } from '../constants/editor';
+import { resolveBandSlots, resolveOrientedDimensions, resolvePageNumberLabel } from '../constants/editor';
 import type { DocumentRecord } from '../types/document';
 import { spreadsheetToJsonTable } from './spreadsheetEngine';
 import { extractPlainTextFromJson } from './storage';
@@ -239,21 +239,15 @@ export function exportAsHtml(doc: DocumentRecord, bodyHtml: string): void {
 <body>
   <div class="page-sheet">
     ${(() => {
-      const hNum =
-        doc.headerFooter.showPageNumbers && doc.headerFooter.pageNumberPosition === 'header'
-          ? formatPageNumber(1, doc.headerFooter.pageNumberFormat)
-          : undefined;
-      const h = resolveBandSlots(doc.headerFooter, 'header', hNum);
+      const hNum = resolvePageNumberLabel(doc.headerFooter, 'header', 1) || undefined;
+      const h = resolveBandSlots(doc.headerFooter, 'header', hNum, 1);
       if (!h.left && !h.center && !h.right) return '';
       return `<div class="doc-header"><span>${escapeHtml(h.left)}</span><span style="text-align:center">${escapeHtml(h.center)}</span><span style="text-align:right">${escapeHtml(h.right)}</span></div>`;
     })()}
     ${bodyHtml}
     ${(() => {
-      const fNum =
-        doc.headerFooter.showPageNumbers && doc.headerFooter.pageNumberPosition === 'footer'
-          ? formatPageNumber(1, doc.headerFooter.pageNumberFormat)
-          : undefined;
-      const f = resolveBandSlots(doc.headerFooter, 'footer', fNum);
+      const fNum = resolvePageNumberLabel(doc.headerFooter, 'footer', 1) || undefined;
+      const f = resolveBandSlots(doc.headerFooter, 'footer', fNum, 1);
       if (!f.left && !f.center && !f.right) return '';
       return `<div class="doc-footer"><span>${escapeHtml(f.left)}</span><span style="text-align:center">${escapeHtml(f.center)}</span><span style="text-align:right">${escapeHtml(f.right)}</span></div>`;
     })()}

@@ -1,7 +1,7 @@
 import pdfMake from 'pdfmake/build/pdfmake';
 import pdfFonts from 'pdfmake/build/vfs_fonts';
 import type { JSONContent } from '@tiptap/core';
-import { formatPageNumber, resolveBandSlots, resolveOrientedDimensions } from '../constants/editor';
+import { resolveBandSlots, resolveOrientedDimensions, resolvePageNumberLabel } from '../constants/editor';
 import type { DocumentRecord } from '../types/document';
 import { sanitizeFilename, triggerDownload } from './exportFormats';
 import { spreadsheetToJsonTable } from './spreadsheetEngine';
@@ -434,10 +434,7 @@ export async function exportAsPdf(doc: DocumentRecord): Promise<void> {
       color: '#111827',
     },
     header: (currentPage: number) => {
-      const num =
-        doc.headerFooter.showPageNumbers && doc.headerFooter.pageNumberPosition === 'header'
-          ? formatPageNumber(currentPage, doc.headerFooter.pageNumberFormat)
-          : undefined;
+      const num = resolvePageNumberLabel(doc.headerFooter, 'header', currentPage) || undefined;
       const slots = resolveBandSlots(doc.headerFooter, 'header', num, currentPage);
       if (!slots.left && !slots.center && !slots.right) return null;
       return {
@@ -450,10 +447,7 @@ export async function exportAsPdf(doc: DocumentRecord): Promise<void> {
       };
     },
     footer: (currentPage: number) => {
-      const num =
-        doc.headerFooter.showPageNumbers && doc.headerFooter.pageNumberPosition === 'footer'
-          ? formatPageNumber(currentPage, doc.headerFooter.pageNumberFormat)
-          : undefined;
+      const num = resolvePageNumberLabel(doc.headerFooter, 'footer', currentPage) || undefined;
       const slots = resolveBandSlots(doc.headerFooter, 'footer', num, currentPage);
       if (!slots.left && !slots.center && !slots.right) return null;
       return {

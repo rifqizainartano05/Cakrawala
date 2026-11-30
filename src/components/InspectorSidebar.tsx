@@ -15,7 +15,7 @@ import {
   PAGE_COLOR_OPTIONS,
   PAGE_NUMBER_FORMAT_OPTIONS,
   PAPER_DIMENSIONS,
-  promoteLowercaseWithCapsLock,
+  formatPageNumber,
   resolvePaperDimensions,
 } from '../constants/editor';
 import type {
@@ -559,23 +559,28 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
             </div>
           </div>
 
-          {/* Page Numbering Config (Header & Footer edited directly on sheet) */}
+          {/* Page Numbering Config (synced directly with Kanvas) */}
           <div
             data-testid="inspector-page-numbers-card"
-            className="space-y-2 rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/50 p-2.5"
+            className="space-y-2.5 rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/50 p-2.5"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-semibold tracking-[0.06em] text-[var(--ide-text-muted)] uppercase">
                 Nomor Halaman
               </span>
-              {capsLockOn && (
-                <span
-                  data-testid="inspector-capslock-badge"
-                  className="rounded bg-[var(--ide-accent)]/15 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--ide-accent)]"
-                >
-                  CAPS LOCK
+              <div className="flex items-center gap-1.5">
+                {capsLockOn && (
+                  <span
+                    data-testid="inspector-capslock-badge"
+                    className="rounded bg-[var(--ide-accent)]/15 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--ide-accent)]"
+                  >
+                    CAPS LOCK
+                  </span>
+                )}
+                <span className="font-mono text-[10px] text-[var(--ide-text-muted)]">
+                  {pageSetup.pageless ? 'Pageless' : `${stats.estimatedPages} hal`}
                 </span>
-              )}
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -611,35 +616,117 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                 )}
               </div>
 
+              {headerFooter.showPageNumbers && pageSetup.pageless && (
+                <div className="flex items-center justify-between gap-2 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[10.5px] text-amber-300">
+                  <span>Mode Pageless aktif.</span>
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => onUpdatePageSetup({ ...pageSetup, pageless: false })}
+                    className="shrink-0 font-semibold text-[var(--ide-accent)] hover:underline"
+                  >
+                    Buka Kanvas
+                  </button>
+                </div>
+              )}
+
               {headerFooter.showPageNumbers && (
-                <div className="space-y-1.5 pl-1">
-                  <div className="text-[10.5px] text-[var(--ide-text-muted)]">Format Nomor</div>
-                  <div className="grid grid-cols-3 gap-1 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5 font-mono text-[10px]">
-                    {PAGE_NUMBER_FORMAT_OPTIONS.map((fmt) => (
-                      <button
-                        key={fmt.v}
-                        type="button"
-                        disabled={!canEdit}
-                        title={fmt.desc}
-                        data-testid={`inspector-num-fmt-${fmt.v}`}
-                        onClick={(e) => {
-                          const caps = Boolean(
-                            capsLockOn || e.getModifierState?.('CapsLock')
-                          );
-                          onUpdateHeaderFooter({
-                            ...headerFooter,
-                            pageNumberFormat: promoteLowercaseWithCapsLock(fmt.v, caps),
-                          });
-                        }}
-                        className={`rounded px-1.5 py-1 text-center ${
-                          (headerFooter.pageNumberFormat || 'arabic') === fmt.v
-                            ? 'bg-[var(--ide-accent)] font-semibold text-white'
-                            : 'text-[var(--ide-text-muted)] hover:text-[var(--ide-text)]'
-                        }`}
-                      >
-                        {fmt.shortLabel}
-                      </button>
-                    ))}
+                <div className="space-y-2 pl-0.5">
+                  <div className="space-y-1">
+                    <div className="text-[10.5px] text-[var(--ide-text-muted)]">Format Nomor</div>
+                    <div className="grid grid-cols-2 gap-1 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-1 text-[10.5px]">
+                      {PAGE_NUMBER_FORMAT_OPTIONS.map((fmt) => {
+                        const active = (headerFooter.pageNumberFormat || 'arabic') === fmt.v;
+                        return (
+                          <button
+                            key={fmt.v}
+                            type="button"
+                            disabled={!canEdit}
+                            title={fmt.desc}
+                            data-testid={`inspector-num-fmt-${fmt.v}`}
+                            onClick={() =>
+                              onUpdateHeaderFooter({
+                                ...headerFooter,
+                                pageNumberFormat: fmt.v,
+                              })
+                            }
+                            className={`flex items-center justify-between rounded px-2 py-1 text-left transition ${
+                              active
+                                ? 'bg-[var(--ide-accent)] font-semibold text-white'
+                                : 'text-[var(--ide-text-secondary)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]'
+                            }`}
+                          >
+                            <span className="font-mono">{fmt.shortLabel}</span>
+                            <span
+                              className={`text-[9.5px] ${
+                                active ? 'text-white/85' : 'text-[var(--ide-text-muted)]'
+                              }`}
+                            >
+                              {fmt.desc}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                    <span className="text-[var(--ide-text-muted)]">Mulai dari nomor</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={9999}
+                      disabled={!canEdit}
+                      aria-label="Mulai dari nomor halaman"
+                      value={headerFooter.pageNumberStart || 1}
+                      onChange={(e) =>
+                        onUpdateHeaderFooter({
+                          ...headerFooter,
+                          pageNumberStart: Math.max(1, parseInt(e.target.value, 10) || 1),
+                        })
+                      }
+                      className="h-6 w-16 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-1.5 text-right font-mono text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                    />
+                  </div>
+
+                  <label className="flex items-center gap-1.5 text-[10.5px] text-[var(--ide-text-secondary)]">
+                    <input
+                      type="checkbox"
+                      disabled={!canEdit}
+                      checked={Boolean(headerFooter.hidePageNumberOnFirstPage)}
+                      onChange={(e) =>
+                        onUpdateHeaderFooter({
+                          ...headerFooter,
+                          hidePageNumberOnFirstPage: e.target.checked,
+                        })
+                      }
+                      className="h-3.5 w-3.5 accent-[var(--ide-accent)]"
+                    />
+                    <span>Sembunyikan di halaman 1</span>
+                  </label>
+
+                  <div
+                    data-testid="inspector-num-preview"
+                    className="flex items-center justify-between rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)]/70 px-2 py-1 text-[10.5px] text-[var(--ide-text-muted)]"
+                  >
+                    <span>Tampil di kanvas:</span>
+                    <span className="font-mono font-semibold text-[var(--ide-text)]">
+                      {headerFooter.hidePageNumberOnFirstPage
+                        ? `Hal 2: ${formatPageNumber(
+                            2,
+                            headerFooter.pageNumberFormat,
+                            headerFooter.pageNumberStart || 1
+                          )}`
+                        : `${formatPageNumber(
+                            1,
+                            headerFooter.pageNumberFormat,
+                            headerFooter.pageNumberStart || 1
+                          )}, ${formatPageNumber(
+                            2,
+                            headerFooter.pageNumberFormat,
+                            headerFooter.pageNumberStart || 1
+                          )}`}
+                    </span>
                   </div>
                 </div>
               )}

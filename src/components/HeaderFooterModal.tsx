@@ -3,7 +3,6 @@ import { X } from 'lucide-react';
 import {
   PAGE_NUMBER_FORMAT_OPTIONS,
   applyCapsLockToFormat,
-  promoteLowercaseWithCapsLock,
 } from '../constants/editor';
 import type { HeaderFooterAlignment, HeaderFooterConfig } from '../types/document';
 
@@ -252,13 +251,12 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({
                         key={fmt.v}
                         type="button"
                         title={fmt.desc}
-                        onClick={(e) => {
-                          const caps = Boolean(capsLockOn || e.getModifierState?.('CapsLock'));
+                        onClick={() =>
                           setDraft((p) => ({
                             ...p,
-                            pageNumberFormat: promoteLowercaseWithCapsLock(fmt.v, caps),
-                          }));
-                        }}
+                            pageNumberFormat: fmt.v,
+                          }))
+                        }
                         className={`rounded px-2 py-0.5 font-mono ${
                           numFormat === fmt.v
                             ? 'bg-[var(--ide-accent)] font-medium text-white'
@@ -268,6 +266,36 @@ export const HeaderFooterModal: React.FC<HeaderFooterModalProps> = ({
                         {fmt.label}
                       </button>
                     ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <label className="flex items-center gap-2 text-[11px] text-[var(--ide-text-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(draft.hidePageNumberOnFirstPage)}
+                      onChange={(e) =>
+                        setDraft((p) => ({ ...p, hidePageNumberOnFirstPage: e.target.checked }))
+                      }
+                      className="h-3.5 w-3.5 accent-[var(--ide-accent)]"
+                    />
+                    Sembunyikan nomor di halaman 1
+                  </label>
+                  <div className="flex items-center gap-1.5 text-[11px]">
+                    <span className="text-[var(--ide-text-muted)]">Mulai:</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={9999}
+                      value={draft.pageNumberStart || 1}
+                      onChange={(e) =>
+                        setDraft((p) => ({
+                          ...p,
+                          pageNumberStart: Math.max(1, parseInt(e.target.value, 10) || 1),
+                        }))
+                      }
+                      className="h-6 w-14 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-1.5 text-right font-mono text-[11px] text-[var(--ide-text)] outline-none"
+                    />
                   </div>
                 </div>
               </div>

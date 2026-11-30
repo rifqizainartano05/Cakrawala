@@ -75,7 +75,7 @@ export const TemplatesDialog: React.FC<{
           <div>
             <h2 className="text-sm font-semibold text-[var(--ide-text)]">Template gallery</h2>
             <p className="text-[11.5px] text-[var(--ide-text-muted)]">
-              Start with a clean structured blueprint or generate via Groq AI.
+              Pilih template siap pakai: Resume, CV, Brosur, Surat, Catatan, Proposal, Laporan, atau Skripsi.
             </p>
           </div>
           <button

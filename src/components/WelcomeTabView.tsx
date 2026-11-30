@@ -41,58 +41,7 @@ const TemplateMiniPreview: React.FC<{ templateId: string }> = ({ templateId }) =
       </div>
     );
   }
-  if (templateId === 'pitch-deck') {
-    return (
-      <div className="flex h-full w-full flex-col justify-center gap-1 bg-slate-900 p-1.5">
-        <div className="aspect-[16/9] w-full rounded-[2px] border border-amber-400/40 bg-slate-800 p-1.5">
-          <div className="h-1.5 w-3/4 rounded-[1px] bg-amber-400" />
-          <div className="mt-1 h-1 w-1/2 rounded-[1px] bg-slate-400" />
-          <div className="mt-1.5 h-1 w-2/3 rounded-[1px] bg-slate-500" />
-        </div>
-      </div>
-    );
-  }
-  if (templateId === 'budget-sheet') {
-    return (
-      <div className="flex h-full w-full flex-col justify-center bg-[var(--ide-bg-input)] p-1.5">
-        <div className="grid grid-cols-3 gap-0.5 border border-emerald-500/40 p-0.5">
-          <div className="h-2 bg-emerald-500/30" />
-          <div className="h-2 bg-emerald-500/30" />
-          <div className="h-2 bg-emerald-500/30" />
-          <div className="h-2 bg-[var(--ide-border)]/50" />
-          <div className="h-2 bg-[var(--ide-border)]/50" />
-          <div className="h-2 bg-emerald-500/20" />
-          <div className="h-2 bg-[var(--ide-border)]/50" />
-          <div className="h-2 bg-[var(--ide-border)]/50" />
-          <div className="h-2 bg-amber-500/20" />
-        </div>
-      </div>
-    );
-  }
-  if (templateId === 'api-rfc') {
-    return (
-      <div className="flex h-full w-full flex-col gap-1 bg-[var(--ide-bg-input)] p-2">
-        <div className="h-1.5 w-2/3 rounded-[1px] bg-sky-400" />
-        <div className="rounded-[2px] border border-[var(--ide-border)] bg-[var(--ide-bg-shell)] p-1 font-mono">
-          <div className="h-1 w-4/5 rounded-[1px] bg-sky-400/70" />
-          <div className="mt-1 h-1 w-3/5 rounded-[1px] bg-[var(--ide-text-muted)]/45" />
-        </div>
-        <div className="h-1 w-full rounded-[1px] bg-[var(--ide-text-muted)]/30" />
-      </div>
-    );
-  }
-  if (templateId === 'executive-proposal') {
-    return (
-      <div className="flex h-full w-full flex-col gap-1 bg-[#FAF8F5] p-2">
-        <div className="ml-auto h-1 w-1/3 rounded-[1px] bg-slate-400" />
-        <div className="mt-1 h-1.5 w-4/5 rounded-[1px] bg-slate-800" />
-        <div className="h-1 w-full rounded-[1px] bg-slate-300" />
-        <div className="h-1 w-5/6 rounded-[1px] bg-slate-300" />
-        <div className="mt-auto h-px w-full bg-slate-300" />
-      </div>
-    );
-  }
-  if (templateId === 'resume') {
+  if (templateId === 'resume' || templateId === 'cv') {
     return (
       <div className="flex h-full w-full flex-col gap-1 bg-[var(--ide-bg-input)] p-2">
         <div className="h-2 w-2/3 rounded-[1px] bg-[var(--ide-text)]/75" />
@@ -104,7 +53,46 @@ const TemplateMiniPreview: React.FC<{ templateId: string }> = ({ templateId }) =
       </div>
     );
   }
-  if (templateId === 'product-spec') {
+  if (templateId === 'brosur') {
+    return (
+      <div className="flex h-full w-full flex-col gap-1 bg-[var(--ide-bg-input)] p-1.5">
+        <div className="h-2.5 w-full rounded-[2px] bg-[var(--ide-accent)]/25 p-0.5">
+          <div className="h-1 w-2/3 rounded-[1px] bg-[var(--ide-accent)]" />
+        </div>
+        <div className="grid grid-cols-2 gap-1">
+          <div className="h-5 rounded-[2px] border border-[var(--ide-border)] bg-[var(--ide-bg-shell)]" />
+          <div className="h-5 rounded-[2px] border border-[var(--ide-border)] bg-[var(--ide-bg-shell)]" />
+        </div>
+      </div>
+    );
+  }
+  if (templateId === 'surat') {
+    return (
+      <div className="flex h-full w-full flex-col gap-1 bg-[#FAF8F5] p-2">
+        <div className="ml-auto h-1 w-2/5 rounded-[1px] bg-slate-400" />
+        <div className="mt-0.5 h-1.5 w-1/2 rounded-[1px] bg-slate-700" />
+        <div className="h-1 w-full rounded-[1px] bg-slate-300" />
+        <div className="h-1 w-5/6 rounded-[1px] bg-slate-300" />
+        <div className="mt-auto ml-auto h-1 w-1/3 rounded-[1px] bg-slate-500" />
+      </div>
+    );
+  }
+  if (templateId === 'catatan') {
+    return (
+      <div className="flex h-full w-full flex-col gap-1 bg-[var(--ide-bg-input)] p-2">
+        <div className="h-1.5 w-3/4 rounded-[1px] bg-amber-500/80" />
+        <div className="flex items-center gap-1">
+          <div className="h-1.5 w-1.5 rounded-[1px] border border-[var(--ide-accent)]" />
+          <div className="h-1 w-4/5 rounded-[1px] bg-[var(--ide-text-muted)]/40" />
+        </div>
+        <div className="flex items-center gap-1">
+          <div className="h-1.5 w-1.5 rounded-[1px] border border-[var(--ide-accent)]" />
+          <div className="h-1 w-3/5 rounded-[1px] bg-[var(--ide-text-muted)]/40" />
+        </div>
+      </div>
+    );
+  }
+  if (templateId === 'proposal' || templateId === 'laporan') {
     return (
       <div className="flex h-full w-full flex-col gap-1 bg-[var(--ide-bg-input)] p-2">
         <div className="h-2 w-4/5 rounded-[1px] bg-[var(--ide-text)]/75" />
@@ -119,6 +107,16 @@ const TemplateMiniPreview: React.FC<{ templateId: string }> = ({ templateId }) =
           <div className="h-1.5 bg-[var(--ide-border)]/40" />
           <div className="h-1.5 bg-[var(--ide-border)]/40" />
         </div>
+      </div>
+    );
+  }
+  if (templateId === 'skripsi') {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[#FFFFFF] p-2">
+        <div className="h-1.5 w-4/5 rounded-[1px] bg-slate-800" />
+        <div className="h-1 w-2/3 rounded-[1px] bg-slate-500" />
+        <div className="my-1 h-2.5 w-2.5 rounded-full border border-slate-500" />
+        <div className="h-1 w-1/2 rounded-[1px] bg-slate-400" />
       </div>
     );
   }
@@ -424,7 +422,7 @@ export const WelcomeTabView: React.FC<WelcomeTabViewProps> = ({
           <div className="space-y-7 lg:col-span-6">
             <div>
               <h2 className="mb-2.5 text-[11px] font-semibold tracking-[0.08em] text-[var(--ide-text-muted)] uppercase">
-                Structured Templates & Groq AI
+                Template Dokumen
               </h2>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {DOCUMENT_TEMPLATES.map((tpl) => (

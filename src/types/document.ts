@@ -83,6 +83,8 @@ export interface HeaderFooterConfig {
   pageNumberPosition: 'header' | 'footer';
   pageNumberFormat?: PageNumberFormat;
   pageNumberAlign?: HeaderFooterAlignment;
+  pageNumberStart?: number;
+  hidePageNumberOnFirstPage?: boolean;
   headerAlign?: HeaderFooterAlignment;
   footerAlign?: HeaderFooterAlignment;
 }
