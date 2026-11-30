@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import {
-  Check,
   CheckCircle2,
   ClipboardList,
-  Link2,
   Lock,
   MessageSquare,
   Plus,
@@ -57,7 +55,6 @@ interface InspectorSidebarProps {
   onReplyComment: (commentId: string, text: string) => void;
   onToggleResolveComment: (commentId: string) => void;
   onDeleteComment: (commentId: string) => void;
-  hasTaskLinkAccess: boolean;
   isOwnerSession: boolean;
   onOpenCollaborate?: () => void;
   onAddTask: (task: {
@@ -72,8 +69,6 @@ interface InspectorSidebarProps {
   }) => void;
   onToggleTaskComplete: (taskId: string) => void;
   onDeleteTask: (taskId: string) => void;
-  onActivateTaskLink: () => void;
-  onCopyTaskLink: () => void;
 }
 
 const INDONESIAN_MONTHS = [
@@ -111,22 +106,26 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
   onReplyComment,
   onToggleResolveComment,
   onDeleteComment,
-  hasTaskLinkAccess,
   isOwnerSession,
   onOpenCollaborate,
   onAddTask,
   onToggleTaskComplete,
   onDeleteTask,
-  onActivateTaskLink,
-  onCopyTaskLink,
+  userProfile,
 }) => {
   const [filter, setFilter] = useState<'open' | 'resolved' | 'all'>('open');
   const [newCommentText, setNewCommentText] = useState('');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
   const collaborators = doc.share?.collaborators || [];
-  const defaultAssignee =
-    collaborators.find((c) => c.role !== 'owner') || collaborators[0];
+  const isPublicShare = doc.share?.generalAccess === 'anyone';
+  const assignableCollaborators = collaborators.filter(
+    (c) =>
+      c.role !== 'owner' &&
+      (!isOwnerSession || c.email.toLowerCase() !== userProfile.email.toLowerCase())
+  );
+  const defaultAssignee = assignableCollaborators[0];
+  const canManageTasks = isPublicShare && assignableCollaborators.length > 0;
 
   const nowInit = new Date();
   const [taskAssigneeId, setTaskAssigneeId] = useState<string>(defaultAssignee?.id || '');
@@ -138,7 +137,6 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
   const [taskYear, setTaskYear] = useState<number>(nowInit.getFullYear());
   const [taskNote, setTaskNote] = useState<string>('');
   const [taskError, setTaskError] = useState<string>('');
-  const [copiedTaskLink, setCopiedTaskLink] = useState(false);
 
   if (!panel) return null;
 
@@ -149,11 +147,11 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
   const openTasksCount = tasksList.filter((t) => !t.completed).length;
 
   const resolvedAssignee =
-    collaborators.find((c) => c.id === taskAssigneeId) || defaultAssignee;
+    assignableCollaborators.find((c) => c.id === taskAssigneeId) || defaultAssignee;
 
   const handleSubmitTask = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!hasTaskLinkAccess) return;
+    if (!canManageTasks || !resolvedAssignee) return;
     const cleanNote = taskNote.trim();
     if (!cleanNote) {
       setTaskError('Keterangan tugas wajib diisi.');
@@ -165,9 +163,9 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
     const safeTime = /^\d{2}:\d{2}$/.test(taskTime) ? taskTime : '09:00';
     setTaskError('');
     onAddTask({
-      assignee: resolvedAssignee?.name || 'Pemegang Link',
-      assigneeEmail: resolvedAssignee?.email,
-      assigneeColor: resolvedAssignee?.avatarColor,
+      assignee: resolvedAssignee.name,
+      assigneeEmail: resolvedAssignee.email,
+      assigneeColor: resolvedAssignee.avatarColor,
       time: safeTime,
       day: safeDay,
       month: safeMonth,
@@ -980,13 +978,13 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
         </div>
       )}
 
-      {/* Tab 3: Berikan Tugas (Link-Holders Only) */}
+      {/* Tab 3: Berikan Tugas (Mengikuti Collaboration Public) */}
       {panel === 'activity' && (
         <div className="flex flex-1 flex-col overflow-hidden">
           <div className="flex items-center justify-between border-b border-[var(--ide-border)] px-3 py-2.5">
             <div>
               <div className="text-xs font-semibold text-[var(--ide-text)]">
-                Penugasan (Khusus Pemegang Link)
+                Penugasan (Tugas)
               </div>
               <div className="text-[10.5px] text-[var(--ide-text-muted)]">
                 Kepada, jam, tanggal, bulan, tahun &amp; keterangan
@@ -998,206 +996,170 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
           </div>
 
           <div className="flex-1 space-y-3 overflow-y-auto p-2.5">
-            {!hasTaskLinkAccess ? (
+            {!isPublicShare ? (
               <div
                 data-testid="task-link-locked"
-                className="space-y-2.5 rounded-[6px] border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] p-3"
+                className="space-y-2 rounded-[6px] border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] p-3"
               >
                 <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ide-text)]">
                   <Lock className="h-3.5 w-3.5 text-amber-400" />
-                  <span>Khusus Yang Punya Linknya</span>
+                  <span>Collaboration Masih Private</span>
                 </div>
                 <p className="text-[11px] leading-relaxed text-[var(--ide-text-secondary)]">
-                  Dokumen ini masih berstatus <strong>Private</strong>. Hanya pengguna yang memiliki
-                  link dokumen (akses <strong>Public</strong>) yang dapat memberikan dan mengelola tugas.
+                  Sesuai pengaturan Collaborate, selama akses masih <strong>Private</strong> tugas tidak
+                  dapat ditambahkan ke anggota.
                 </p>
-                {isOwnerSession && (
-                  <button
-                    type="button"
-                    data-testid="activate-task-link-btn"
-                    onClick={() => {
-                      onActivateTaskLink();
-                      setCopiedTaskLink(true);
-                      setTimeout(() => setCopiedTaskLink(false), 2500);
-                    }}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded bg-[var(--ide-accent)] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[var(--ide-accent-hover)]"
-                  >
-                    <Link2 className="h-3.5 w-3.5" />
-                    <span>Aktifkan &amp; Salin Link Tugas</span>
-                  </button>
-                )}
+              </div>
+            ) : assignableCollaborators.length === 0 ? (
+              <div
+                data-testid="task-no-assignee-locked"
+                className="space-y-2 rounded-[6px] border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] p-3"
+              >
+                <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ide-text)]">
+                  <Lock className="h-3.5 w-3.5 text-amber-400" />
+                  <span>Belum Ada Anggota Tujuan</span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-[var(--ide-text-secondary)]">
+                  Pemilik tidak dapat membuat tugas untuk diri sendiri. Tambahkan anggota di menu{' '}
+                  <strong>Collaborate</strong> terlebih dahulu.
+                </p>
               </div>
             ) : (
-              <>
-                <div
-                  data-testid="task-link-active"
-                  className="flex items-center justify-between gap-2 rounded-[6px] border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1.5 text-[10.5px]"
-                >
-                  <span className="font-medium text-emerald-400">
-                    Akses Link Aktif
-                  </span>
-                  <button
-                    type="button"
-                    data-testid="copy-task-link-btn"
-                    onClick={() => {
-                      onCopyTaskLink();
-                      setCopiedTaskLink(true);
-                      setTimeout(() => setCopiedTaskLink(false), 2500);
-                    }}
-                    className="inline-flex items-center gap-1 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--ide-text)] hover:border-[var(--ide-accent)]"
-                  >
-                    {copiedTaskLink ? (
-                      <>
-                        <Check className="h-3 w-3 text-emerald-400" />
-                        <span>Tersalin</span>
-                      </>
-                    ) : (
-                      <>
-                        <Link2 className="h-3 w-3 text-[var(--ide-accent)]" />
-                        <span>Salin Link</span>
-                      </>
+              <form
+                onSubmit={handleSubmitTask}
+                data-testid="task-create-form"
+                className="space-y-2 rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/60 p-2.5"
+              >
+                <div>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label className="text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
+                      Kepada (Collaboration)
+                    </label>
+                    {isOwnerSession && onOpenCollaborate && (
+                      <button
+                        type="button"
+                        onClick={onOpenCollaborate}
+                        className="text-[10px] font-medium text-[var(--ide-accent)] hover:underline"
+                      >
+                        + Tambah anggota
+                      </button>
                     )}
-                  </button>
+                  </div>
+                  <select
+                    data-testid="task-input-assignee"
+                    value={resolvedAssignee?.id || ''}
+                    onChange={(e) => setTaskAssigneeId(e.target.value)}
+                    className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                  >
+                    {assignableCollaborators.map((person) => {
+                      const roleTag =
+                        person.role === 'editor'
+                          ? 'Editor'
+                          : person.role === 'commenter'
+                          ? 'Commenter'
+                          : 'Viewer';
+                      return (
+                        <option key={person.id} value={person.id}>
+                          {person.name} ({roleTag})
+                        </option>
+                      );
+                    })}
+                  </select>
                 </div>
 
-                <form
-                  onSubmit={handleSubmitTask}
-                  data-testid="task-create-form"
-                  className="space-y-2 rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/60 p-2.5"
-                >
-                  <div>
-                    <div className="mb-1 flex items-center justify-between gap-2">
-                      <label className="text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
-                        Kepada (Collaboration)
-                      </label>
-                      {isOwnerSession && onOpenCollaborate && (
-                        <button
-                          type="button"
-                          onClick={onOpenCollaborate}
-                          className="text-[10px] font-medium text-[var(--ide-accent)] hover:underline"
-                        >
-                          + Tambah anggota
-                        </button>
-                      )}
-                    </div>
-                    <select
-                      data-testid="task-input-assignee"
-                      value={resolvedAssignee?.id || ''}
-                      onChange={(e) => setTaskAssigneeId(e.target.value)}
-                      className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
-                    >
-                      {collaborators.map((person) => {
-                        const roleTag =
-                          person.role === 'owner'
-                            ? 'Owner'
-                            : person.role === 'editor'
-                            ? 'Editor'
-                            : person.role === 'commenter'
-                            ? 'Commenter'
-                            : 'Viewer';
-                        return (
-                          <option key={person.id} value={person.id}>
-                            {person.name} ({roleTag})
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
-                        Jam
-                      </label>
-                      <input
-                        type="time"
-                        data-testid="task-input-jam"
-                        value={taskTime}
-                        onChange={(e) => setTaskTime(e.target.value)}
-                        className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 font-mono text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
-                        Tanggal
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={31}
-                        data-testid="task-input-tanggal"
-                        value={taskDay}
-                        onChange={(e) => setTaskDay(Number(e.target.value))}
-                        className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 font-mono text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
-                        Bulan
-                      </label>
-                      <select
-                        data-testid="task-input-bulan"
-                        value={taskMonth}
-                        onChange={(e) => setTaskMonth(Number(e.target.value))}
-                        className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-1.5 text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
-                      >
-                        {INDONESIAN_MONTHS.map((name, idx) => (
-                          <option key={name} value={idx + 1}>
-                            {name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
-                        Tahun
-                      </label>
-                      <input
-                        type="number"
-                        min={2020}
-                        max={2100}
-                        data-testid="task-input-tahun"
-                        value={taskYear}
-                        onChange={(e) => setTaskYear(Number(e.target.value))}
-                        className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 font-mono text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
-                      />
-                    </div>
-                  </div>
-
+                <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
-                      Keterangan
+                      Jam
                     </label>
-                    <textarea
-                      rows={2}
-                      data-testid="task-input-keterangan"
-                      value={taskNote}
-                      onChange={(e) => {
-                        setTaskNote(e.target.value);
-                        if (taskError) setTaskError('');
-                      }}
-                      placeholder="Tulis keterangan tugas…"
-                      className="w-full resize-none rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-2 text-[11.5px] text-[var(--ide-text)] outline-none placeholder:text-[var(--ide-text-muted)] focus:border-[var(--ide-accent)]"
+                    <input
+                      type="time"
+                      data-testid="task-input-jam"
+                      value={taskTime}
+                      onChange={(e) => setTaskTime(e.target.value)}
+                      className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 font-mono text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
                     />
                   </div>
+                  <div>
+                    <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
+                      Tanggal
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      data-testid="task-input-tanggal"
+                      value={taskDay}
+                      onChange={(e) => setTaskDay(Number(e.target.value))}
+                      className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 font-mono text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                    />
+                  </div>
+                </div>
 
-                  {taskError && (
-                    <p className="text-[10.5px] text-red-400">{taskError}</p>
-                  )}
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
+                      Bulan
+                    </label>
+                    <select
+                      data-testid="task-input-bulan"
+                      value={taskMonth}
+                      onChange={(e) => setTaskMonth(Number(e.target.value))}
+                      className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-1.5 text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                    >
+                      {INDONESIAN_MONTHS.map((name, idx) => (
+                        <option key={name} value={idx + 1}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
+                      Tahun
+                    </label>
+                    <input
+                      type="number"
+                      min={2020}
+                      max={2100}
+                      data-testid="task-input-tahun"
+                      value={taskYear}
+                      onChange={(e) => setTaskYear(Number(e.target.value))}
+                      className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-2 font-mono text-[11px] text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+                    />
+                  </div>
+                </div>
 
-                  <button
-                    type="submit"
-                    data-testid="task-submit-btn"
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded bg-[var(--ide-accent)] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[var(--ide-accent-hover)]"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>Berikan Tugas</span>
-                  </button>
-                </form>
-              </>
+                <div>
+                  <label className="mb-1 block text-[10.5px] font-medium text-[var(--ide-text-secondary)]">
+                    Keterangan
+                  </label>
+                  <textarea
+                    rows={2}
+                    data-testid="task-input-keterangan"
+                    value={taskNote}
+                    onChange={(e) => {
+                      setTaskNote(e.target.value);
+                      if (taskError) setTaskError('');
+                    }}
+                    placeholder="Tulis keterangan tugas…"
+                    className="w-full resize-none rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-2 text-[11.5px] text-[var(--ide-text)] outline-none placeholder:text-[var(--ide-text-muted)] focus:border-[var(--ide-accent)]"
+                  />
+                </div>
+
+                {taskError && (
+                  <p className="text-[10.5px] text-red-400">{taskError}</p>
+                )}
+
+                <button
+                  type="submit"
+                  data-testid="task-submit-btn"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded bg-[var(--ide-accent)] px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[var(--ide-accent-hover)]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Berikan Tugas</span>
+                </button>
+              </form>
             )}
 
             <div className="space-y-1.5">
@@ -1220,7 +1182,7 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                       <div className="flex items-start gap-2">
                         <input
                           type="checkbox"
-                          disabled={!hasTaskLinkAccess}
+                          disabled={!isPublicShare}
                           checked={task.completed}
                           onChange={() => onToggleTaskComplete(task.id)}
                           aria-label="Tandai tugas selesai"
@@ -1254,7 +1216,7 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
                             Oleh {task.author}
                           </div>
                         </div>
-                        {hasTaskLinkAccess && (
+                        {isPublicShare && (
                           <button
                             type="button"
                             onClick={() => onDeleteTask(task.id)}

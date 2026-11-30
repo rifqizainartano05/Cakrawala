@@ -919,13 +919,13 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
 
             <div className="mx-0.5 h-3.5 w-px bg-[var(--ide-border)]" />
 
-            {/* Tugas Button -> Opens Docked Right Panel for Task Assignment (Link-Holders Only) */}
+            {/* Tugas Button -> Opens Docked Right Panel for Task Assignment */}
             <button
               type="button"
               disabled={isWelcomeActive}
               data-testid="tugas-toggle-btn"
               onClick={() => !isWelcomeActive && onToggleRightPanel('activity')}
-              title="Berikan Tugas (jam, tanggal, bulan, tahun, keterangan) — khusus pemegang link"
+              title="Berikan Tugas (kepada anggota Collaboration)"
               aria-expanded={rightPanel === 'activity'}
               className={`inline-flex h-6 items-center gap-1.5 rounded border px-2 text-[11px] font-medium transition disabled:opacity-40 ${
                 rightPanel === 'activity'

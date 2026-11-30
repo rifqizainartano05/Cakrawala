@@ -462,21 +462,10 @@
   display: inline-flex;
 }
 
-/* 3D Physical Paper Card specifically for A4 size */
-.page-sheet-a4-3d {
-  box-shadow:
-    0 2px 5px rgba(0, 0, 0, 0.22),
-    0 12px 28px rgba(0, 0, 0, 0.24),
-    0 3px 0 -1px #e2e8f0,
-    0 4px 0 -1px rgba(0, 0, 0, 0.16);
-}
-
-.ide-dark-paper .page-sheet-a4-3d {
-  box-shadow:
-    0 3px 8px rgba(0, 0, 0, 0.45),
-    0 14px 32px rgba(0, 0, 0, 0.48),
-    0 3px 0 -1px #334155,
-    0 4px 0 -1px rgba(0, 0, 0, 0.5);
+/* Flat crisp paper sheets (no 3D shadow or curved corners) */
+.page-sheet-card {
+  box-shadow: none;
+  border-radius: 0;
 }
 
 /* Tables */

@@ -98,7 +98,6 @@ import {
 } from './utils/spreadsheetEngine';
 import { type DocumentSnippet } from './utils/documentDiagnostics';
 import {
-  copyTextSafely,
   createShareUrl,
   parseShareFromHash,
   type SharedPayload,
@@ -729,7 +728,7 @@ export function App() {
     const baseBottom = Math.round(activeDoc.pageSetup.margins.bottom * 96 * scaleFactor);
 
     const minBandH = Math.round(92 * scaleFactor);
-    const maxBandH = Math.round(136 * scaleFactor);
+    const maxBandH = Math.round(220 * scaleFactor);
     const computeBandH = (marginPx: number) =>
       Math.max(minBandH, Math.min(maxBandH, Math.round(Math.max(marginPx * 0.96, minH * 0.082))));
 
@@ -744,15 +743,16 @@ export function App() {
     );
     const bandFontEst = Math.max(11, Math.min(14, Math.round(11.5 * scaleFactor)));
     const bandLineEst = Math.round(bandFontEst * 1.45);
-    const bandExtraPad = Math.round(32 * scaleFactor);
+    const outerAnchorPad = Math.round(54 * scaleFactor);
+    const innerClearPad = Math.round(18 * scaleFactor);
 
     const hBandH = Math.max(
       computeBandH(baseTop),
-      hLines > 1 ? hLines * bandLineEst + bandExtraPad : 0
+      Math.min(maxBandH, outerAnchorPad + hLines * bandLineEst + innerClearPad)
     );
     const fBandH = Math.max(
       computeBandH(baseBottom),
-      fLines > 1 ? fLines * bandLineEst + bandExtraPad : 0
+      Math.min(maxBandH, outerAnchorPad + fLines * bandLineEst + innerClearPad)
     );
 
     if (isPpt) {
@@ -2349,21 +2349,18 @@ export function App() {
   const padRight = isSpreadsheet ? 0 : Math.round(activeDoc.pageSetup.margins.right * 96 * scale);
   const padBottom = effectivePadBottomPx;
   const padLeft = isSpreadsheet ? 0 : Math.round(activeDoc.pageSetup.margins.left * 96 * scale);
-  const isA4Paper =
-    !isSpreadsheet && !isPresentation && !activeDoc.pageSetup.pageless && activeDoc.pageSetup.paperSize === 'a4';
   const printWIn = oriented.widthIn;
   const printHIn = oriented.heightIn;
 
-  const hasTaskLinkAccess = Boolean(
-    !restrictedAccess &&
-      (activeDoc.share?.generalAccess === 'anyone' || sharedDoc || initialHashShare)
+  const canModifyTasks = Boolean(
+    !restrictedAccess && activeDoc.share?.generalAccess === 'anyone'
   );
 
   const commitTaskUpdate = (
     updater: (prev: DocumentTask[]) => DocumentTask[],
     toastMsg?: string
   ) => {
-    if (!hasTaskLinkAccess) return;
+    if (!canModifyTasks) return;
     const nextTasks = updater(activeDoc.tasks || []);
     updateActiveDoc((d) => ({ ...d, tasks: nextTasks }));
     if (sharedDoc) {
@@ -2520,14 +2517,20 @@ export function App() {
 
     if (!isEditable && !hasAnyVisible) return null;
 
-    // Responsive margins & band height balanced inside top/bottom margin (never pinned to extreme edge)
+    // Header grows downward from fixed top anchor (54px); Footer grows upward from fixed bottom anchor (54px)
     const bandPadL = Math.min(padLeft, Math.max(12, Math.round(paperWidthPx * 0.18)));
     const bandPadR = Math.min(padRight, Math.max(12, Math.round(paperWidthPx * 0.18)));
     const bandMinHeightPx = pos === 'header' ? headerBandHeightPx : footerBandHeightPx;
     const bandFontPx = Math.max(11, Math.min(14, Math.round(11.5 * scale)));
     const bandLinePx = Math.round(bandFontPx * 1.45);
-    const bandEdgeOffsetPx = Math.round(16 * scale);
+    const bandOuterAnchorPx = Math.round(54 * scale);
+    const bandInnerClearPx = Math.round(18 * scale);
     const bandLines = Math.max(1, bandText.split('\n').length);
+
+    const bandPaddingStyle =
+      pos === 'header'
+        ? { paddingTop: `${bandOuterAnchorPx}px`, paddingBottom: `${bandInnerClearPx}px` }
+        : { paddingTop: `${bandInnerClearPx}px`, paddingBottom: `${bandOuterAnchorPx}px` };
 
     const bandLabel = isFirstPageDiff
       ? pos === 'header'
@@ -2551,14 +2554,12 @@ export function App() {
           style={{
             paddingLeft: `${bandPadL}px`,
             paddingRight: `${bandPadR}px`,
-            ...(pos === 'header'
-              ? { paddingBottom: `${bandEdgeOffsetPx}px` }
-              : { paddingTop: `${bandEdgeOffsetPx}px` }),
+            ...bandPaddingStyle,
             minHeight: `${bandMinHeightPx}px`,
             fontSize: `${bandFontPx}px`,
           }}
           className={`flex w-full gap-2 ${
-            pos === 'header' ? 'items-end' : 'items-start'
+            pos === 'header' ? 'items-start' : 'items-end'
           } ${hasAnyVisible ? '' : 'no-print'} ${
             isEditable ? 'pointer-events-auto cursor-text' : 'select-none'
           }`}
@@ -2600,7 +2601,6 @@ export function App() {
       );
     }
 
-    const pageSurfaceBg = darkPaper ? '#1c1e24' : activeDoc.pageSetup.pageColor || '#FFFFFF';
     const focusKey = `${pos}-${pageNum}`;
 
     const inputRow = (
@@ -2608,13 +2608,11 @@ export function App() {
         style={{
           paddingLeft: `${bandPadL}px`,
           paddingRight: `${bandPadR}px`,
-          ...(pos === 'header'
-            ? { paddingBottom: `${bandEdgeOffsetPx}px` }
-            : { paddingTop: `${bandEdgeOffsetPx}px` }),
+          ...bandPaddingStyle,
           minHeight: `${bandMinHeightPx}px`,
-          backgroundColor: pageSurfaceBg,
+          backgroundColor: 'transparent',
         }}
-        className={`flex w-full gap-2 ${pos === 'header' ? 'items-end' : 'items-start'}`}
+        className={`flex w-full gap-2 ${pos === 'header' ? 'items-start' : 'items-end'}`}
       >
         {numStr && numAlign === 'left' && (
           <span
@@ -3251,7 +3249,7 @@ export function App() {
                           paddingBottom: `${padBottom}px`,
                           paddingLeft: `${padLeft}px`,
                         }}
-                        className="print-paper-reset pageless-surface relative flex flex-col justify-start rounded-[2px] border border-[var(--ide-border-strong)] shadow-none"
+                        className="print-paper-reset pageless-surface relative flex flex-col justify-start rounded-none border border-[var(--ide-border-strong)] shadow-none"
                       >
                         {(() => {
                           const band = renderEditableBand('header', 1);
@@ -3315,7 +3313,7 @@ export function App() {
                         }}
                         className="print-paper-reset relative flex shrink-0 flex-col justify-start"
                       >
-                        {/* Physical Separated Paper Sheets (A4 uses 3D paper look, others stay crisp flat) */}
+                        {/* Physical Separated Paper Sheets (sharp square edges, zero shadow) */}
                         <div className="no-print pointer-events-none absolute inset-x-0 top-0 z-0">
                           {Array.from({ length: Math.max(1, measuredPageCount) }, (_, idx) => {
                             const topPx = idx * (paperMinHeightPx + 20);
@@ -3328,11 +3326,7 @@ export function App() {
                                   height: `${paperMinHeightPx}px`,
                                   backgroundColor: activeDoc.pageSetup.pageColor || '#FFFFFF',
                                 }}
-                                className={`page-sheet-card absolute left-0 w-full ${
-                                  isA4Paper
-                                    ? 'page-sheet-a4-3d rounded-[3px] border border-black/20'
-                                    : 'rounded-[2px] border border-[var(--ide-border-strong)] shadow-none'
-                                }`}
+                                className="page-sheet-card absolute left-0 w-full rounded-none border border-[var(--ide-border-strong)] shadow-none"
                               />
                             );
                           })}
@@ -3488,10 +3482,23 @@ export function App() {
                   comments: d.comments.filter((c) => c.id !== commentId),
                 }));
               }}
-              hasTaskLinkAccess={hasTaskLinkAccess}
               isOwnerSession={!sharedAccessLock}
               onOpenCollaborate={() => !sharedAccessLock && setShareOpen(true)}
               onAddTask={(input) => {
+                if (!canModifyTasks) return;
+                const ownerEmails = new Set(
+                  (activeDoc.share?.collaborators || [])
+                    .filter((c) => c.role === 'owner')
+                    .map((c) => c.email.toLowerCase())
+                );
+                if (
+                  !sharedAccessLock &&
+                  input.assigneeEmail &&
+                  (ownerEmails.has(input.assigneeEmail.toLowerCase()) ||
+                    input.assigneeEmail.toLowerCase() === userProfile.email.toLowerCase())
+                ) {
+                  return;
+                }
                 const profile = getLocalUserProfile();
                 const entry: DocumentTask = {
                   id: generateId('task'),
@@ -3518,24 +3525,6 @@ export function App() {
               onDeleteTask={(taskId) =>
                 commitTaskUpdate((prev) => prev.filter((t) => t.id !== taskId))
               }
-              onActivateTaskLink={() => {
-                if (sharedAccessLock) return;
-                const nextShare: ShareSettings = {
-                  ...activeDoc.share,
-                  generalAccess: 'anyone',
-                };
-                const updatedDoc: DocumentRecord = { ...activeDoc, share: nextShare };
-                updateActiveDoc((d) => ({ ...d, share: nextShare }));
-                const link = createShareUrl(updatedDoc, nextShare).url;
-                void copyTextSafely(link);
-                notify('Link Public diaktifkan & disalin');
-              }}
-              onCopyTaskLink={() => {
-                const link = createShareUrl(activeDoc).url;
-                void copyTextSafely(link).then((ok) => {
-                  if (ok) notify('Link tugas disalin');
-                });
-              }}
             />
           </>
         )}
