@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronDown, Layers, LayoutTemplate, Search, Sliders, X } from 'lucide-react';
+import { ChevronDown, Layers, LayoutTemplate, Search, X } from 'lucide-react';
 import {
   SLIDE_DESIGN_TEMPLATES,
   SLIDE_TEMPLATE_CATEGORIES,
@@ -24,19 +24,12 @@ interface SlideDesignInspectorProps {
 export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
   width,
   canEdit,
-  doc,
-  activeSlideIndex,
-  slideCount,
-  onUpdatePageSetup,
-  onUpdatePresentationMeta,
   onApplySlideTemplateDeck,
   onApplySingleSlidePreset,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'Semua' | SlideTemplateCategory>('Semua');
   const [previewSlideMap, setPreviewSlideMap] = useState<Record<string, number>>({});
-
-  const ratio = doc.presentationMeta?.aspectRatio || '16:9';
 
   const filteredTemplates = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -53,69 +46,12 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
 
   const cardThumbWidth = Math.max(180, width - 52);
 
-  const handleChangeRatio = (nextRatio: '16:9' | '4:3') => {
-    if (!canEdit) return;
-    onUpdatePresentationMeta?.({ ...(doc.presentationMeta || {}), aspectRatio: nextRatio });
-    onUpdatePageSetup({
-      ...doc.pageSetup,
-      paperSize: 'custom',
-      orientation: 'landscape',
-      customSize:
-        nextRatio === '16:9'
-          ? { widthIn: 10, heightIn: 5.625, unit: 'in' }
-          : { widthIn: 10, heightIn: 7.5, unit: 'in' },
-    });
-  };
-
   return (
     <div
       data-testid="slide-design-inspector"
       className="flex-1 space-y-4 overflow-y-auto p-3 text-[11.5px]"
     >
-      {/* 1. Slide Format & Theme Settings */}
-      <div className="space-y-2.5 rounded-[6px] border border-[var(--ide-border)] bg-[var(--ide-bg-elevated)]/50 p-2.5">
-        <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.06em] text-[var(--ide-text-muted)] uppercase">
-            <Sliders className="h-3 w-3 text-[var(--ide-accent)]" />
-            Pengaturan Slide
-          </span>
-          <span className="rounded bg-[var(--ide-bg-input)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ide-text-secondary)]">
-            Slide {activeSlideIndex + 1} / {slideCount}
-          </span>
-        </div>
-
-        {/* Aspect Ratio */}
-        <div>
-          <label className="mb-1 block text-[10.5px] text-[var(--ide-text-secondary)]">
-            Rasio Layar
-          </label>
-          <div className="grid grid-cols-2 gap-1 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5">
-            {(
-              [
-                { id: '16:9', label: '16:9 Lebar' },
-                { id: '4:3', label: '4:3 Standar' },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                disabled={!canEdit}
-                data-testid={`slide-ratio-${item.id.replace(':', '-')}`}
-                onClick={() => handleChangeRatio(item.id)}
-                className={`rounded-[3px] py-1 text-[10.5px] font-medium transition ${
-                  ratio === item.id
-                    ? 'bg-[var(--ide-bg-active)] text-[var(--ide-accent)]'
-                    : 'text-[var(--ide-text-muted)] hover:text-[var(--ide-text)]'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Slide Templates Gallery */}
+      {/* Slide Templates Gallery */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.06em] text-[var(--ide-text-muted)] uppercase">
@@ -136,7 +72,7 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
               data-testid="slide-template-search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari template (akademik, kerja...)"
+              placeholder="Cari template (pendidikan, kerjaan...)"
               className="h-8 w-full rounded-[5px] border border-[var(--ide-border)] bg-[var(--ide-bg-input)] pr-7 pl-8 text-[11.5px] text-[var(--ide-text)] outline-none placeholder:text-[var(--ide-text-muted)] focus:border-[var(--ide-accent)]"
             />
             {searchQuery && (
@@ -153,7 +89,7 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
 
           <div className="relative">
             <select
-              aria-label="Kategori template slide"
+              aria-label="Filter template slide"
               data-testid="slide-tpl-category-select"
               value={selectedCategory}
               onChange={(e) =>
@@ -163,7 +99,7 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
             >
               {SLIDE_TEMPLATE_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
-                  Kategori: {cat}
+                  {cat}
                 </option>
               ))}
             </select>
@@ -244,26 +180,21 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
                     </div>
                   </div>
 
-                  {/* Title, Halaman Count & Apply Controls (Zero Description) */}
+                  {/* Title, Halaman Count & Apply Controls (Zero Description, No Category Pill) */}
                   <div className="space-y-2 p-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="h-2 w-2 shrink-0 rounded-full border border-black/15"
-                            style={{ backgroundColor: tpl.accentColor }}
-                          />
-                          <h4 className="truncate text-[11.5px] font-semibold text-[var(--ide-text-bright)]">
-                            {tpl.name}
-                          </h4>
-                        </div>
-                        <div className="mt-0.5 font-mono text-[10px] text-[var(--ide-text-muted)]">
-                          {tpl.slides.length} Halaman
-                        </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full border border-black/15"
+                          style={{ backgroundColor: tpl.accentColor }}
+                        />
+                        <h4 className="truncate text-[11.5px] font-semibold text-[var(--ide-text-bright)]">
+                          {tpl.name}
+                        </h4>
                       </div>
-                      <span className="shrink-0 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-1.5 py-0.5 text-[9.5px] font-medium text-[var(--ide-text-secondary)]">
-                        {tpl.category}
-                      </span>
+                      <div className="mt-0.5 font-mono text-[10px] text-[var(--ide-text-muted)]">
+                        {tpl.slides.length} Halaman
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-1.5">

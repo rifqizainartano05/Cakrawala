@@ -235,7 +235,7 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
   const activeTransitionMeta = getSlideTransitionMeta(activeSlideEffect);
 
   const viewTitles: Record<ActivityView, string> = {
-    explorer: showSlideFilmstrip ? 'SLIDES' : 'WORKSPACE DOCS',
+    explorer: showSlideFilmstrip ? 'SLIDE' : 'WORKSPACE DOCS',
     search: 'SEARCH WORKSPACE',
     outline: 'DOCUMENT OUTLINE',
     snippets: 'TEMPLATES',
