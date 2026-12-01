@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { splitSlidesFromJson } from './PresentationToolbar';
+import { isDarkHexColor, renderMiniBlocks } from './SlidePreviewRenderer';
 
 interface PresentationSlideshowModalProps {
   isOpen: boolean;
@@ -11,61 +12,6 @@ interface PresentationSlideshowModalProps {
   aspectRatio?: '16:9' | '4:3';
   transition?: 'none' | 'fade' | 'slide';
   onClose: () => void;
-}
-
-function renderSlideNode(node: JSONContent, idx: number): React.ReactNode {
-  const extractText = (n: JSONContent): React.ReactNode => {
-    if (n.type === 'text') {
-      let el: React.ReactNode = n.text || '';
-      for (const m of n.marks || []) {
-        if (m.type === 'bold') el = <strong key={m.type}>{el}</strong>;
-        else if (m.type === 'italic') el = <em key={m.type}>{el}</em>;
-        else if (m.type === 'underline') el = <u key={m.type}>{el}</u>;
-        else if (m.type === 'strike') el = <s key={m.type}>{el}</s>;
-        else if (m.type === 'textStyle' && m.attrs?.color) {
-          el = <span style={{ color: m.attrs.color }}>{el}</span>;
-        }
-      }
-      return el;
-    }
-    return Array.isArray(n.content) ? n.content.map((c, i) => <React.Fragment key={i}>{extractText(c)}</React.Fragment>) : null;
-  };
-
-  if (node.type === 'heading') {
-    const level = Number(node.attrs?.level || 1);
-    const sizeCls =
-      level === 1 ? 'text-4xl font-bold mb-4' : level === 2 ? 'text-2xl font-semibold mb-3' : 'text-xl font-semibold mb-2';
-    return <div key={idx} className={sizeCls}>{extractText(node)}</div>;
-  }
-  if (node.type === 'bulletList') {
-    return (
-      <ul key={idx} className="mb-4 list-disc space-y-2 pl-7 text-xl">
-        {(node.content || []).map((li, i) => (
-          <li key={i}>{extractText(li)}</li>
-        ))}
-      </ul>
-    );
-  }
-  if (node.type === 'orderedList') {
-    return (
-      <ol key={idx} className="mb-4 list-decimal space-y-2 pl-7 text-xl">
-        {(node.content || []).map((li, i) => (
-          <li key={i}>{extractText(li)}</li>
-        ))}
-      </ol>
-    );
-  }
-  if (node.type === 'callout') {
-    return (
-      <div key={idx} className="my-4 rounded-lg border-l-4 border-blue-500 bg-blue-500/10 p-4 text-lg">
-        {(node.content || []).map((c, i) => renderSlideNode(c, i))}
-      </div>
-    );
-  }
-  if (node.type === 'image' && node.attrs?.src) {
-    return <img key={idx} src={node.attrs.src} alt="" className="my-3 max-h-80 rounded object-contain" />;
-  }
-  return <p key={idx} className="mb-3 text-xl leading-relaxed">{extractText(node)}</p>;
 }
 
 export const PresentationSlideshowModal: React.FC<PresentationSlideshowModalProps> = ({
@@ -104,8 +50,7 @@ export const PresentationSlideshowModal: React.FC<PresentationSlideshowModalProp
 
   if (!isOpen) return null;
 
-  const isDarkSlide =
-    pageColor.toLowerCase() === '#0f172a' || pageColor.toLowerCase() === '#1e293b';
+  const isDarkSlide = isDarkHexColor(pageColor);
   const currentNodes = slides[slideIdx] || [];
 
   return (
@@ -140,7 +85,7 @@ export const PresentationSlideshowModal: React.FC<PresentationSlideshowModalProp
           transition === 'fade' ? 'animate-fadeIn' : ''
         }`}
       >
-        {currentNodes.length > 0 ? currentNodes.map((n, i) => renderSlideNode(n, i)) : null}
+        {currentNodes.length > 0 ? renderMiniBlocks(currentNodes, isDarkSlide) : null}
       </div>
 
       <div className="mt-4 flex items-center gap-3">

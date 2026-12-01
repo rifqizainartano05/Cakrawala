@@ -113,46 +113,59 @@
   border-color: #2f3340 !important;
 }
 
-.ide-dark-paper .cakrawala-editor .ProseMirror {
+.ide-dark-paper .cakrawala-editor .ProseMirror,
+.ide-dark-surface .cakrawala-editor .ProseMirror {
   color: #e4e7ee;
 }
 
 .ide-dark-paper .cakrawala-editor .ProseMirror h1,
 .ide-dark-paper .cakrawala-editor .ProseMirror h2,
 .ide-dark-paper .cakrawala-editor .ProseMirror h3,
-.ide-dark-paper .cakrawala-editor .ProseMirror h4 {
+.ide-dark-paper .cakrawala-editor .ProseMirror h4,
+.ide-dark-surface .cakrawala-editor .ProseMirror h1,
+.ide-dark-surface .cakrawala-editor .ProseMirror h2,
+.ide-dark-surface .cakrawala-editor .ProseMirror h3,
+.ide-dark-surface .cakrawala-editor .ProseMirror h4 {
   color: #f3f5f8;
 }
 
-.ide-dark-paper .cakrawala-editor .ProseMirror p.is-editor-empty:first-child::before {
+.ide-dark-paper .cakrawala-editor .ProseMirror p.is-editor-empty:first-child::before,
+.ide-dark-surface .cakrawala-editor .ProseMirror p.is-editor-empty:first-child::before {
   color: #6b7280;
 }
 
-.ide-dark-paper .cakrawala-editor .ProseMirror blockquote {
+.ide-dark-paper .cakrawala-editor .ProseMirror blockquote,
+.ide-dark-surface .cakrawala-editor .ProseMirror blockquote {
   border-left-color: #4b5563;
-  color: #9ca3af;
+  color: #cbd5e1;
 }
 
-.ide-dark-paper .cakrawala-editor .ProseMirror code {
+.ide-dark-paper .cakrawala-editor .ProseMirror code,
+.ide-dark-surface .cakrawala-editor .ProseMirror code {
   background-color: #272a34;
   color: #e2e8f0;
 }
 
-.ide-dark-paper .cakrawala-editor .ProseMirror pre {
+.ide-dark-paper .cakrawala-editor .ProseMirror pre,
+.ide-dark-surface .cakrawala-editor .ProseMirror pre {
   background-color: #14161b;
   border-color: #2d313d;
 }
 
-.ide-dark-paper .cakrawala-editor .ProseMirror pre code {
+.ide-dark-paper .cakrawala-editor .ProseMirror pre code,
+.ide-dark-surface .cakrawala-editor .ProseMirror pre code {
   color: #e2e8f0;
 }
 
 .ide-dark-paper .cakrawala-editor .ProseMirror td,
-.ide-dark-paper .cakrawala-editor .ProseMirror th {
+.ide-dark-paper .cakrawala-editor .ProseMirror th,
+.ide-dark-surface .cakrawala-editor .ProseMirror td,
+.ide-dark-surface .cakrawala-editor .ProseMirror th {
   border-color: #334155;
 }
 
-.ide-dark-paper .cakrawala-editor .ProseMirror table:not([data-borderless="true"]) th:not([data-bg="transparent"]) {
+.ide-dark-paper .cakrawala-editor .ProseMirror table:not([data-borderless="true"]) th:not([data-bg="transparent"]),
+.ide-dark-surface .cakrawala-editor .ProseMirror table:not([data-borderless="true"]) th:not([data-bg="transparent"]) {
   background-color: #1f2430;
 }
 

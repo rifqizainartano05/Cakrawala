@@ -635,7 +635,7 @@ export const PresentationToolbar: React.FC<PresentationToolbarProps> = ({
           )}
         </div>
 
-        {/* Present Action on right */}
+        {/* Play Action on right */}
         <button
           type="button"
           data-testid="ppt-present-btn"
@@ -643,7 +643,7 @@ export const PresentationToolbar: React.FC<PresentationToolbarProps> = ({
           title="Mulai Slideshow (F5)"
           className="ml-auto inline-flex h-[24px] items-center gap-1 rounded-[4px] bg-[var(--ide-accent)] px-3 text-[11px] font-semibold text-white transition hover:bg-[var(--ide-accent-hover)]"
         >
-          <Play className="h-2.5 w-2.5 fill-current" /> Present
+          <Play className="h-2.5 w-2.5 fill-current" /> Play
         </button>
       </div>
 

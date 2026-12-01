@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import { ChevronLeft, ChevronRight, Layers, Plus, Presentation, Sparkles, Trash2, X } from 'lucide-react';
 import { splitSlidesFromJson } from './PresentationToolbar';
+import { SlideMiniature, extractSlideTitle } from './SlidePreviewRenderer';
 import type { DocumentKind, DocumentStats, HeadingOutlineItem } from '../types/document';
 
 interface BottomPanelProps {
@@ -25,263 +26,6 @@ interface BottomPanelProps {
   onDeleteSlide?: (slideIndex: number) => void;
   onOpenGenerateAi?: () => void;
 }
-
-function isDarkHexColor(hex?: string): boolean {
-  if (!hex || !hex.startsWith('#')) return false;
-  const clean = hex.slice(1);
-  if (clean.length !== 6 && clean.length !== 3) return false;
-  const full =
-    clean.length === 3
-      ? clean
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : clean;
-  const r = parseInt(full.slice(0, 2), 16);
-  const g = parseInt(full.slice(2, 4), 16);
-  const b = parseInt(full.slice(4, 6), 16);
-  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return lum < 0.45;
-}
-
-function extractTextFromJsonNode(node: JSONContent | undefined): string {
-  if (!node) return '';
-  if (typeof node.text === 'string') return node.text;
-  if (!Array.isArray(node.content)) return '';
-  return node.content
-    .map((child) => extractTextFromJsonNode(child))
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function extractSlideTitle(nodes: JSONContent[]): string {
-  for (const node of nodes) {
-    if (node.type === 'pageBreak') continue;
-    const t = extractTextFromJsonNode(node);
-    if (t) return t;
-  }
-  return 'Slide kosong';
-}
-
-const renderMiniInline = (nodes: JSONContent[] | undefined, darkBg: boolean): React.ReactNode => {
-  if (!nodes || nodes.length === 0) return '\u00A0';
-  return nodes.map((node, i) => {
-    if (node.type === 'hardBreak') return <br key={`br-${i}`} />;
-    if (node.type === 'image' && node.attrs?.src) {
-      return (
-        <img
-          key={`inline-img-${i}`}
-          src={String(node.attrs.src)}
-          alt=""
-          style={{ maxHeight: 160, width: String(node.attrs.widthPct || '60%'), display: 'inline-block' }}
-        />
-      );
-    }
-    if (node.type !== 'text') {
-      return <React.Fragment key={`n-${i}`}>{renderMiniInline(node.content, darkBg)}</React.Fragment>;
-    }
-    const marks = node.marks || [];
-    const textStyle = marks.find((m) => m.type === 'textStyle')?.attrs || {};
-    const highlight = marks.find((m) => m.type === 'highlight')?.attrs;
-    const isBold = marks.some((m) => m.type === 'bold');
-    const isItalic = marks.some((m) => m.type === 'italic');
-    const isUnderline = marks.some((m) => m.type === 'underline');
-    const isStrike = marks.some((m) => m.type === 'strike');
-    const isCode = marks.some((m) => m.type === 'code');
-
-    const deco = [isUnderline ? 'underline' : '', isStrike ? 'line-through' : '']
-      .filter(Boolean)
-      .join(' ');
-
-    return (
-      <span
-        key={`t-${i}`}
-        style={{
-          fontWeight: isBold ? 700 : undefined,
-          fontStyle: isItalic ? 'italic' : undefined,
-          textDecoration: deco || undefined,
-          color: textStyle.color || undefined,
-          fontSize: textStyle.fontSize || undefined,
-          fontFamily: textStyle.fontFamily || undefined,
-          backgroundColor: highlight?.color || (isCode ? (darkBg ? '#334155' : '#F1F5F9') : undefined),
-          padding: isCode ? '0 3px' : undefined,
-          borderRadius: isCode ? '3px' : undefined,
-        }}
-      >
-        {node.text}
-      </span>
-    );
-  });
-};
-
-const renderMiniBlocks = (nodes: JSONContent[] | undefined, darkBg: boolean): React.ReactNode => {
-  if (!nodes || nodes.length === 0) return null;
-  return nodes.map((node, idx) => {
-    if (node.type === 'pageBreak') return null;
-
-    if (node.type === 'heading') {
-      const lvl = Number(node.attrs?.level || 1);
-      const fs = lvl === 1 ? '28px' : lvl === 2 ? '21px' : lvl === 3 ? '17px' : '15px';
-      return (
-        <div
-          key={`h-${idx}`}
-          style={{
-            fontSize: fs,
-            fontWeight: 700,
-            lineHeight: 1.25,
-            marginBottom: '10px',
-            textAlign: (node.attrs?.textAlign as React.CSSProperties['textAlign']) || 'left',
-          }}
-        >
-          {renderMiniInline(node.content, darkBg)}
-        </div>
-      );
-    }
-
-    if (node.type === 'paragraph') {
-      return (
-        <p
-          key={`p-${idx}`}
-          style={{
-            fontSize: '15px',
-            lineHeight: 1.5,
-            marginBottom: '8px',
-            textAlign: (node.attrs?.textAlign as React.CSSProperties['textAlign']) || 'left',
-          }}
-        >
-          {renderMiniInline(node.content, darkBg)}
-        </p>
-      );
-    }
-
-    if (node.type === 'bulletList' || node.type === 'orderedList' || node.type === 'taskList') {
-      const isOrdered = node.type === 'orderedList';
-      return (
-        <div key={`list-${idx}`} style={{ marginBottom: '8px', paddingLeft: '18px' }}>
-          {(node.content || []).map((li, liIdx) => (
-            <div key={`li-${liIdx}`} style={{ display: 'flex', gap: '8px', marginBottom: '4px', fontSize: '15px' }}>
-              <span style={{ opacity: 0.75, fontWeight: 600 }}>
-                {node.type === 'taskList' ? (li.attrs?.checked ? '☑' : '☐') : isOrdered ? `${liIdx + 1}.` : '•'}
-              </span>
-              <div style={{ flex: 1 }}>{renderMiniBlocks(li.content, darkBg)}</div>
-            </div>
-          ))}
-        </div>
-      );
-    }
-
-    if (node.type === 'blockquote') {
-      return (
-        <div
-          key={`bq-${idx}`}
-          style={{
-            borderLeft: '4px solid #94A3B8',
-            paddingLeft: '14px',
-            fontStyle: 'italic',
-            opacity: 0.85,
-            marginBottom: '10px',
-          }}
-        >
-          {renderMiniBlocks(node.content, darkBg)}
-        </div>
-      );
-    }
-
-    if (node.type === 'callout') {
-      return (
-        <div
-          key={`co-${idx}`}
-          style={{
-            borderLeft: '5px solid #2563EB',
-            backgroundColor: darkBg ? 'rgba(37,99,235,0.18)' : '#EFF6FF',
-            padding: '10px 14px',
-            borderRadius: '6px',
-            marginBottom: '10px',
-          }}
-        >
-          {renderMiniBlocks(node.content, darkBg)}
-        </div>
-      );
-    }
-
-    if (node.type === 'horizontalRule') {
-      return (
-        <hr
-          key={`hr-${idx}`}
-          style={{
-            border: 'none',
-            borderTop: `2px solid ${darkBg ? '#475569' : '#CBD5E1'}`,
-            margin: '12px 0',
-          }}
-        />
-      );
-    }
-
-    if (node.type === 'image' && node.attrs?.src) {
-      const align = String(node.attrs?.align || 'center');
-      const justify = align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center';
-      return (
-        <div key={`img-${idx}`} style={{ display: 'flex', justifyContent: justify, margin: '8px 0' }}>
-          <img
-            src={String(node.attrs.src)}
-            alt={String(node.attrs.alt || '')}
-            style={{
-              width: String(node.attrs.widthPct || '70%'),
-              maxWidth: '100%',
-              maxHeight: '260px',
-              objectFit: 'contain',
-              borderRadius: '3px',
-            }}
-          />
-        </div>
-      );
-    }
-
-    if (node.type === 'table') {
-      const isBorderless = Boolean(node.attrs?.borderless);
-      return (
-        <table
-          key={`tbl-${idx}`}
-          style={{
-            width: '100%',
-            borderCollapse: 'collapse',
-            marginBottom: '10px',
-            fontSize: '13px',
-          }}
-        >
-          <tbody>
-            {(node.content || []).map((row, rIdx) => (
-              <tr key={`r-${rIdx}`}>
-                {(row.content || []).map((cell, cIdx) => {
-                  const isTh = cell.type === 'tableHeader';
-                  const bg = cell.attrs?.backgroundColor || (isTh && !isBorderless ? '#F1F5F9' : undefined);
-                  return (
-                    <td
-                      key={`c-${cIdx}`}
-                      style={{
-                        border: isBorderless ? 'none' : `1px solid ${darkBg ? '#475569' : '#CBD5E1'}`,
-                        padding: '6px 10px',
-                        backgroundColor: bg,
-                        color: bg && !darkBg ? '#0F172A' : undefined,
-                        fontWeight: isTh ? 700 : undefined,
-                        verticalAlign: 'top',
-                      }}
-                    >
-                      {renderMiniBlocks(cell.content, darkBg)}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      );
-    }
-
-    return null;
-  });
-};
 
 export const BottomPanel: React.FC<BottomPanelProps> = ({
   isOpen,
@@ -311,12 +55,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
 
   if (!isOpen || !isPresentation) return null;
 
-  const baseW = 960;
-  const baseH = aspectRatio === '4:3' ? 720 : 540;
   const thumbW = 224;
-  const scale = thumbW / baseW;
-  const thumbH = Math.round(baseH * scale);
-  const darkSlideBg = isDarkHexColor(pageColor);
 
   return (
     <div
@@ -435,30 +174,13 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
                 }`}
                 style={{ width: thumbW + 2 }}
               >
-                <div
-                  className="relative overflow-hidden"
-                  style={{
-                    width: thumbW,
-                    height: thumbH,
-                    backgroundColor: pageColor || '#ffffff',
-                  }}
-                >
-                  <div
-                    className="pointer-events-none select-none overflow-hidden"
-                    style={{
-                      width: baseW,
-                      height: baseH,
-                      padding: '44px 64px',
-                      boxSizing: 'border-box',
-                      transform: `scale(${scale})`,
-                      transformOrigin: 'top left',
-                      color: darkSlideBg ? '#F8FAFC' : '#0F172A',
-                      fontFamily: 'Arial, Inter, sans-serif',
-                    }}
-                  >
-                    {renderMiniBlocks(slideNodes, darkSlideBg)}
-                  </div>
-                </div>
+                <SlideMiniature
+                  nodes={slideNodes}
+                  aspectRatio={aspectRatio}
+                  pageColor={pageColor}
+                  thumbWidth={thumbW}
+                  paddingCss="44px 64px"
+                />
                 <div className="flex w-full items-center justify-between gap-1.5 border-t border-[var(--ide-border)] bg-[var(--ide-bg-panel)] px-2 py-1 text-[10.5px]">
                   <span className="shrink-0 font-mono font-semibold text-[var(--ide-accent)]">
                     Slide {idx + 1} / {slides.length}

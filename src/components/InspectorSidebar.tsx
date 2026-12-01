@@ -25,10 +25,13 @@ import type {
   MarginPreset,
   Orientation,
   PageSetup,
+  PresentationMeta,
   UserProfile,
 } from '../types/document';
+import type { SlideDesignTemplate } from '../data/slideTemplates';
 import { formatRelativeTime } from '../utils/storage';
 import { PaperSizePicker } from './PaperSizePicker';
+import { SlideDesignInspector } from './SlideDesignInspector';
 
 export type RightInspectorTab = 'inspector' | 'comments' | 'activity';
 
@@ -43,6 +46,11 @@ interface InspectorSidebarProps {
   stats: DocumentStats;
   onUpdatePageSetup: (next: PageSetup) => void;
   onOpenFullPageSetup: () => void;
+  activeSlideIndex?: number;
+  slideCount?: number;
+  onUpdatePresentationMeta?: (next: PresentationMeta) => void;
+  onApplySlideTemplateDeck?: (tpl: SlideDesignTemplate) => void;
+  onApplySingleSlidePreset?: (tpl: SlideDesignTemplate, templateSlideIdx: number) => void;
   comments: DocumentComment[];
   activeCommentId: string | null;
   pendingQuote: string | null;
@@ -124,6 +132,11 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
   onToggleTaskComplete,
   onDeleteTask,
   userProfile,
+  activeSlideIndex = 0,
+  slideCount = 1,
+  onUpdatePresentationMeta,
+  onApplySlideTemplateDeck,
+  onApplySingleSlidePreset,
 }) => {
   const [filter, setFilter] = useState<'open' | 'resolved' | 'all'>('open');
   const [newCommentText, setNewCommentText] = useState('');
@@ -265,8 +278,21 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
         </button>
       </div>
 
-      {/* Tab 1: Document & Page Inspector */}
-      {panel === 'inspector' && (
+      {/* Tab 1: Slide Design Studio (Presentations) or Document & Page Inspector */}
+      {panel === 'inspector' &&
+        (doc.docKind === 'presentation' ? (
+          <SlideDesignInspector
+            width={width}
+            canEdit={canEdit}
+            doc={doc}
+            activeSlideIndex={activeSlideIndex}
+            slideCount={slideCount}
+            onUpdatePageSetup={onUpdatePageSetup}
+            onUpdatePresentationMeta={onUpdatePresentationMeta}
+            onApplySlideTemplateDeck={onApplySlideTemplateDeck}
+            onApplySingleSlidePreset={onApplySingleSlidePreset}
+          />
+        ) : (
         <div className="flex-1 space-y-4 overflow-y-auto p-3 text-[11.5px]">
           {/* Telemetry Block */}
           {(() => {
@@ -578,7 +604,7 @@ export const InspectorSidebar: React.FC<InspectorSidebarProps> = ({
             </div>
           </div>
         </div>
-      )}
+        ))}
 
       {/* Tab 2: Comments */}
       {panel === 'comments' && (

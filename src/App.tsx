@@ -21,6 +21,7 @@ import {
   stripPageBreaksFromNodes,
 } from './components/PresentationToolbar';
 import { PresentationSlideshowModal } from './components/PresentationSlideshowModal';
+import { isDarkHexColor } from './components/SlidePreviewRenderer';
 import { EditorRuler } from './components/EditorRuler';
 import { InspectorSidebar, type RightInspectorTab } from './components/InspectorSidebar';
 import { BottomPanel } from './components/BottomPanel';
@@ -57,6 +58,7 @@ import {
   resolveUnifiedBand,
 } from './constants/editor';
 import { BLANK_DOCUMENT_TEMPLATE } from './data/templates';
+import type { SlideDesignTemplate } from './data/slideTemplates';
 import type {
   DocumentComment,
   DocumentKind,
@@ -519,6 +521,10 @@ export function App() {
       setOpenTabIds((prev) => (prev.includes(tabId) ? prev : [...prev, tabId]));
       setActiveDocId(tabId);
       setActiveTabId(tabId);
+      const targetDoc = documentsRef.current.find((d) => d.id === tabId);
+      if (targetDoc?.docKind === 'presentation') {
+        setLeftSidebarView('explorer');
+      }
       if (pushHistory) recordTabVisit(tabId);
     },
     [recordTabVisit]
@@ -1189,6 +1195,13 @@ export function App() {
       });
       lastAutoVersionAtRef.current = Date.now();
       setMode('editing');
+      if (created.docKind === 'presentation') {
+        setLeftSidebarView('explorer');
+        if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+          setLeftSidebarOpen(true);
+          setRightPanel('inspector');
+        }
+      }
       activateTab(created.id);
       notify(`Created "${created.title}"`);
     },
@@ -1579,6 +1592,13 @@ export function App() {
       });
       lastAutoVersionAtRef.current = Date.now();
       setMode('editing');
+      if (created.docKind === 'presentation') {
+        setLeftSidebarView('explorer');
+        if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+          setLeftSidebarOpen(true);
+          setRightPanel('inspector');
+        }
+      }
       activateTab(created.id);
       notify(`Created "${created.title}"`);
     },
@@ -2347,6 +2367,65 @@ export function App() {
       commitCurrentSlideAndGetDeck();
     },
     [editor, mode, loadActiveSlideIntoEditor, commitCurrentSlideAndGetDeck]
+  );
+
+  const handleApplySlideTemplateDeck = useCallback(
+    (tpl: SlideDesignTemplate) => {
+      if (!editor || mode !== 'editing' || activeDocRef.current.docKind !== 'presentation') return;
+      const clonedSlides = structuredClone(tpl.slides);
+      const fullDeck = joinSlidesToJson(clonedSlides);
+      const nextPageSetup: PageSetup = {
+        ...activeDocRef.current.pageSetup,
+        pageColor: tpl.pageColor,
+        paperSize: 'custom',
+        orientation: 'landscape',
+        customSize:
+          tpl.aspectRatio === '16:9'
+            ? { widthIn: 10, heightIn: 5.625, unit: 'in' }
+            : { widthIn: 10, heightIn: 7.5, unit: 'in' },
+      };
+      recordPageSetupHistory(activeDocRef.current.pageSetup, nextPageSetup);
+      updateActiveDoc((d) => ({
+        ...d,
+        content: fullDeck,
+        pageSetup: nextPageSetup,
+        presentationMeta: {
+          ...(d.presentationMeta || {}),
+          aspectRatio: tpl.aspectRatio,
+          transition: tpl.transition,
+        },
+      }));
+      activeSlideIndexRef.current = 0;
+      setActiveSlideIndex(0);
+      loadActiveSlideIntoEditor(clonedSlides[0] || [{ type: 'paragraph' }]);
+      notify(`Template "${tpl.name}" diterapkan (${clonedSlides.length} slide)`);
+    },
+    [editor, mode, recordPageSetupHistory, updateActiveDoc, loadActiveSlideIntoEditor, notify]
+  );
+
+  const handleApplySingleSlidePreset = useCallback(
+    (tpl: SlideDesignTemplate, templateSlideIdx: number) => {
+      if (!editor || mode !== 'editing' || activeDocRef.current.docKind !== 'presentation') return;
+      const slides = commitCurrentSlideAndGetDeck();
+      const curIdx = Math.max(0, Math.min(slides.length - 1, activeSlideIndexRef.current));
+      const safeTplIdx = Math.max(0, Math.min(tpl.slides.length - 1, templateSlideIdx));
+      const chosenSlide = structuredClone(tpl.slides[safeTplIdx] || tpl.slides[0]);
+      const nextSlides = slides.map((s, idx) => (idx === curIdx ? chosenSlide : s));
+      const fullDeck = joinSlidesToJson(nextSlides);
+      const nextPageSetup: PageSetup = {
+        ...activeDocRef.current.pageSetup,
+        pageColor: tpl.pageColor,
+      };
+      recordPageSetupHistory(activeDocRef.current.pageSetup, nextPageSetup);
+      updateActiveDoc((d) => ({
+        ...d,
+        content: fullDeck,
+        pageSetup: nextPageSetup,
+      }));
+      loadActiveSlideIntoEditor(chosenSlide);
+      notify(`Desain "${tpl.name}" diterapkan ke Slide ${curIdx + 1}`);
+    },
+    [editor, mode, commitCurrentSlideAndGetDeck, recordPageSetupHistory, updateActiveDoc, loadActiveSlideIntoEditor, notify]
   );
 
   const handleTransformCase = useCallback(
@@ -3658,6 +3737,15 @@ export function App() {
                 notify('Permanently deleted document');
               }}
               canEdit={mode === 'editing' && !isWelcomeActive}
+              activeDocKind={activeDoc.docKind}
+              presentationContent={liveFullDocContent}
+              aspectRatio={activeDoc.presentationMeta?.aspectRatio || '16:9'}
+              pageColor={activeDoc.pageSetup.pageColor}
+              activeSlideIndex={activeSlideIndex}
+              onSelectSlide={handleSelectSlide}
+              onAddSlide={handleAddSlide}
+              onMoveSlide={handleMoveSlide}
+              onDeleteSlide={handleDeleteSlide}
             />
             {leftSidebarOpen && (
               <div
@@ -3890,7 +3978,11 @@ export function App() {
                   ref={scrollContainerRef}
                   data-editor-scroll="true"
                   className={`print-scroll-reset relative flex-1 overflow-auto bg-[var(--ide-bg-desk)] transition-colors ${
-                    darkPaper ? 'ide-dark-paper' : ''
+                    darkPaper
+                      ? 'ide-dark-paper'
+                      : isDarkHexColor(activeDoc.pageSetup.pageColor)
+                        ? 'ide-dark-surface'
+                        : ''
                   } ${copiedFormat && mode === 'editing' ? 'cursor-crosshair' : ''}`}
                 >
                   {showRuler && !focusMode && !isSpreadsheet && !isPresentation && (
@@ -4164,6 +4256,14 @@ export function App() {
                 updateActiveDoc((d) => ({ ...d, pageSetup }));
               }}
               onOpenFullPageSetup={() => mode === 'editing' && setPageSetupOpen(true)}
+              activeSlideIndex={activeSlideIndex}
+              slideCount={activeSlideCount}
+              onUpdatePresentationMeta={(presentationMeta: PresentationMeta) => {
+                if (mode !== 'editing') return;
+                updateActiveDoc((d) => ({ ...d, presentationMeta }));
+              }}
+              onApplySlideTemplateDeck={handleApplySlideTemplateDeck}
+              onApplySingleSlidePreset={handleApplySingleSlidePreset}
               comments={activeDoc.comments}
               activeCommentId={activeCommentId}
               pendingQuote={pendingCommentRange ? pendingCommentRange.quote : null}

@@ -1,5 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import type { JSONContent } from '@tiptap/core';
 import {
+  ChevronDown,
+  ChevronUp,
   Copy,
   FileCode2,
   FilePlus2,
@@ -8,6 +11,7 @@ import {
   FolderOpen,
   ListPlus,
   PenTool,
+  Plus,
   Presentation,
   RotateCcw,
   Search,
@@ -23,6 +27,8 @@ import type { DocumentKind, DocumentRecord, DocumentTemplate, HeadingOutlineItem
 import { searchAcrossDocuments } from '../utils/documentDiagnostics';
 import { computeDocumentStats, formatRelativeTime } from '../utils/storage';
 import type { ActivityView } from './ActivityBar';
+import { splitSlidesFromJson } from './PresentationToolbar';
+import { SlideMiniature, extractSlideTitle } from './SlidePreviewRenderer';
 
 export const WELCOME_TAB_ID = '__welcome__';
 
@@ -52,6 +58,15 @@ interface PrimarySidebarProps {
   onOpenSuratBuilder?: () => void;
   onOpenSignatureBuilder?: () => void;
   canEdit: boolean;
+  activeDocKind?: DocumentKind;
+  presentationContent?: JSONContent;
+  aspectRatio?: '16:9' | '4:3';
+  pageColor?: string;
+  activeSlideIndex?: number;
+  onSelectSlide?: (slideIndex: number) => void;
+  onAddSlide?: () => void;
+  onMoveSlide?: (fromIndex: number, toIndex: number) => void;
+  onDeleteSlide?: (slideIndex: number) => void;
 }
 
 function highlightMatch(text: string, query: string): React.ReactNode {
@@ -109,10 +124,36 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
   onOpenSuratBuilder,
   onOpenSignatureBuilder,
   canEdit,
+  activeDocKind = 'document',
+  presentationContent,
+  aspectRatio = '16:9',
+  pageColor = '#FFFFFF',
+  activeSlideIndex = 0,
+  onSelectSlide,
+  onAddSlide,
+  onMoveSlide,
+  onDeleteSlide,
 }) => {
   const [docFilter, setDocFilter] = useState<'all' | 'starred' | 'trash'>('all');
   const [explorerSearch, setExplorerSearch] = useState('');
   const [globalQuery, setGlobalQuery] = useState('');
+  const [explorerSubMode, setExplorerSubMode] = useState<'slides' | 'files'>('slides');
+  const [slideDragIdx, setSlideDragIdx] = useState<number | null>(null);
+  const [slideDragOverIdx, setSlideDragOverIdx] = useState<number | null>(null);
+
+  const isPresentationWorkspace =
+    activeDocKind === 'presentation' && activeTabId !== WELCOME_TAB_ID;
+
+  useEffect(() => {
+    if (isPresentationWorkspace) {
+      setExplorerSubMode('slides');
+    }
+  }, [activeDocId, isPresentationWorkspace]);
+
+  const slides = useMemo(() => {
+    if (!isPresentationWorkspace || !presentationContent) return [];
+    return splitSlidesFromJson(presentationContent);
+  }, [isPresentationWorkspace, presentationContent]);
 
   const filteredDocs = useMemo(() => {
     const q = explorerSearch.trim().toLowerCase();
@@ -144,8 +185,12 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
 
   if (!isOpen) return null;
 
+  const showSlideFilmstrip = isPresentationWorkspace && explorerSubMode === 'slides';
+  const showExplorerSlides = activeView === 'explorer' && showSlideFilmstrip;
+  const slideThumbW = Math.max(148, width - 34);
+
   const viewTitles: Record<ActivityView, string> = {
-    explorer: 'WORKSPACE DOCS',
+    explorer: showSlideFilmstrip ? 'SLIDES WORKSPACE' : 'WORKSPACE DOCS',
     search: 'SEARCH WORKSPACE',
     outline: 'DOCUMENT OUTLINE',
     snippets: 'TEMPLATES',
@@ -158,11 +203,25 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
     >
       {/* Sidebar Header */}
       <div className="flex h-[34px] shrink-0 items-center justify-between border-b border-[var(--ide-border)] px-3">
-        <span className="text-[10.5px] font-semibold tracking-[0.08em] text-[var(--ide-text-secondary)]">
+        <span className="truncate text-[10.5px] font-semibold tracking-[0.08em] text-[var(--ide-text-secondary)]">
           {viewTitles[activeView]}
         </span>
         <div className="flex items-center gap-0.5">
-          {activeView === 'explorer' && (
+          {activeView === 'explorer' && showExplorerSlides ? (
+            canEdit &&
+            onAddSlide && (
+              <button
+                type="button"
+                data-testid="left-panel-header-add-slide-btn"
+                onClick={onAddSlide}
+                title="Tambah Slide Baru"
+                className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-[10.5px] font-medium text-[var(--ide-accent)] hover:bg-[var(--ide-bg-hover)]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Slide</span>
+              </button>
+            )
+          ) : activeView === 'explorer' ? (
             <>
               <button
                 type="button"
@@ -181,7 +240,7 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
                 <Upload className="h-3.5 w-3.5" />
               </button>
             </>
-          )}
+          ) : null}
           <button
             type="button"
             onClick={onClose}
@@ -193,127 +252,295 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
         </div>
       </div>
 
-      {/* View 1: Explorer (Single Clean Workspace List — No Duplicate Menus!) */}
+      {/* View 1: Explorer (Vertical Slide Sorter in Presentation mode, File list otherwise) */}
       {activeView === 'explorer' && (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div className="space-y-2 border-b border-[var(--ide-border)] p-2.5">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[var(--ide-text-muted)]" />
-              <input
-                type="text"
-                value={explorerSearch}
-                onChange={(e) => setExplorerSearch(e.target.value)}
-                placeholder="Filter documents…"
-                className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] pr-2 pl-7 text-[11.5px] text-[var(--ide-text)] outline-none placeholder:text-[var(--ide-text-muted)] focus:border-[var(--ide-accent)]"
-              />
-            </div>
-
-            <div className="grid grid-cols-3 gap-0.5 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5 text-[10.5px] font-medium">
-              {(['all', 'starred', 'trash'] as const).map((f) => (
+          {isPresentationWorkspace && (
+            <div className="border-b border-[var(--ide-border)] px-2.5 py-1.5">
+              <div className="grid grid-cols-2 gap-0.5 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5 text-[10.5px] font-medium">
                 <button
-                  key={f}
                   type="button"
-                  onClick={() => setDocFilter(f)}
-                  className={`rounded-[3px] py-0.5 capitalize transition ${
-                    docFilter === f
+                  data-testid="left-panel-mode-slides"
+                  onClick={() => setExplorerSubMode('slides')}
+                  className={`rounded-[3px] py-0.5 transition ${
+                    explorerSubMode === 'slides'
                       ? 'bg-[var(--ide-bg-active)] text-[var(--ide-accent)]'
                       : 'text-[var(--ide-text-muted)] hover:text-[var(--ide-text)]'
                   }`}
                 >
-                  {f}
+                  Slide ({slides.length})
                 </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex-1 space-y-0.5 overflow-y-auto p-1.5">
-            {filteredDocs.length === 0 ? (
-              <div className="px-3 py-6 text-center text-[11.5px] text-[var(--ide-text-muted)]">
-                No matching documents.
+                <button
+                  type="button"
+                  data-testid="left-panel-mode-files"
+                  onClick={() => setExplorerSubMode('files')}
+                  className={`rounded-[3px] py-0.5 transition ${
+                    explorerSubMode === 'files'
+                      ? 'bg-[var(--ide-bg-active)] text-[var(--ide-accent)]'
+                      : 'text-[var(--ide-text-muted)] hover:text-[var(--ide-text)]'
+                  }`}
+                >
+                  File Docs
+                </button>
               </div>
-            ) : (
-              filteredDocs.map((d) => {
-                const isActive = d.id === activeDocId && activeTabId !== WELCOME_TAB_ID;
-                const words = computeDocumentStats(d.content).words;
+            </div>
+          )}
+
+          {showSlideFilmstrip ? (
+            <div
+              data-testid="left-slide-navigator"
+              className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2.5 space-y-2.5"
+            >
+              {slides.map((slideNodes, idx) => {
+                const titleText = extractSlideTitle(slideNodes);
+                const isCurrent = idx === activeSlideIndex;
+                const isDropTarget =
+                  slideDragOverIdx === idx && slideDragIdx !== null && slideDragIdx !== idx;
                 return (
                   <div
-                    key={d.id}
-                    className={`group flex items-center gap-1.5 rounded-[4px] px-2 py-1.5 transition ${
-                      isActive
-                        ? 'bg-[var(--ide-bg-active)] text-[var(--ide-text)]'
-                        : 'text-[var(--ide-text-secondary)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]'
+                    key={`left-slide-${idx}`}
+                    role="button"
+                    tabIndex={0}
+                    draggable={canEdit && slides.length > 1}
+                    data-testid={`left-panel-slide-${idx + 1}`}
+                    onClick={() => onSelectSlide?.(idx)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectSlide?.(idx);
+                      }
+                    }}
+                    onDragStart={(e) => {
+                      if (!canEdit || slides.length <= 1) return;
+                      setSlideDragIdx(idx);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', String(idx));
+                    }}
+                    onDragOver={(e) => {
+                      if (slideDragIdx === null || slideDragIdx === idx) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      setSlideDragOverIdx(idx);
+                    }}
+                    onDragLeave={() => {
+                      if (slideDragOverIdx === idx) setSlideDragOverIdx(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const raw = e.dataTransfer.getData('text/plain');
+                      const from = slideDragIdx !== null ? slideDragIdx : Number(raw);
+                      setSlideDragIdx(null);
+                      setSlideDragOverIdx(null);
+                      if (!Number.isNaN(from) && from !== idx) {
+                        onMoveSlide?.(from, idx);
+                      }
+                    }}
+                    onDragEnd={() => {
+                      setSlideDragIdx(null);
+                      setSlideDragOverIdx(null);
+                    }}
+                    className={`group flex shrink-0 cursor-pointer flex-col overflow-hidden rounded-[6px] border text-left transition ${
+                      isDropTarget
+                        ? 'border-amber-400 ring-2 ring-amber-400'
+                        : isCurrent
+                          ? 'border-[var(--ide-accent)] ring-2 ring-[var(--ide-accent)]/70'
+                          : 'border-[var(--ide-border)] hover:border-[var(--ide-accent)]/70'
                     }`}
                   >
-                    {renderDocIcon(d.docKind, isActive)}
-                    <button
-                      type="button"
-                      onClick={() => !d.trashed && onSelectDoc(d.id)}
-                      className="min-w-0 flex-1 text-left"
-                    >
-                      <div className="truncate text-[12px] font-medium leading-tight">
-                        {d.title}
+                    <div className="flex justify-center bg-[var(--ide-bg-desk)]/40 p-1">
+                      <div className="overflow-hidden border border-[var(--ide-border-strong)]">
+                        <SlideMiniature
+                          nodes={slideNodes}
+                          aspectRatio={aspectRatio}
+                          pageColor={pageColor}
+                          thumbWidth={slideThumbW}
+                          paddingCss="44px 64px"
+                        />
                       </div>
-                      <div className="mt-0.5 font-mono text-[10px] text-[var(--ide-text-muted)]">
-                        {words}w · {formatRelativeTime(d.updatedAt)}
-                      </div>
-                    </button>
+                    </div>
 
-                    {!d.trashed ? (
-                      <div className="flex items-center gap-0.5 opacity-0 transition group-hover:opacity-100">
-                        <button
-                          type="button"
-                          onClick={() => onToggleStarDoc(d.id)}
-                          title={d.starred ? 'Unstar' : 'Star'}
-                          className="rounded p-1 text-[var(--ide-text-muted)] hover:bg-[var(--ide-bg-elevated)] hover:text-amber-400"
+                    <div className="flex w-full items-center justify-between gap-1 border-t border-[var(--ide-border)] bg-[var(--ide-bg-panel)] px-2 py-1 text-[10.5px]">
+                      <span className="shrink-0 font-mono font-semibold text-[var(--ide-accent)]">
+                        {idx + 1}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[var(--ide-text-secondary)]">
+                        {titleText}
+                      </span>
+                      {canEdit && (
+                        <div
+                          className="flex shrink-0 items-center gap-0.5"
+                          onClick={(e) => e.stopPropagation()}
                         >
-                          <Star
-                            className={`h-3 w-3 ${
-                              d.starred ? 'fill-amber-400 text-amber-400' : ''
-                            }`}
-                          />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDuplicateDoc(d.id)}
-                          title="Duplicate"
-                          className="rounded p-1 text-[var(--ide-text-muted)] hover:bg-[var(--ide-bg-elevated)] hover:text-[var(--ide-text)]"
-                        >
-                          <Copy className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onTrashDoc(d.id)}
-                          title="Move to trash"
-                          className="rounded p-1 text-[var(--ide-text-muted)] hover:bg-[var(--ide-bg-elevated)] hover:text-red-400"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-0.5">
-                        <button
-                          type="button"
-                          onClick={() => onRestoreDoc(d.id)}
-                          title="Restore"
-                          className="rounded p-1 text-[var(--ide-text-secondary)] hover:bg-[var(--ide-bg-elevated)] hover:text-[var(--ide-accent)]"
-                        >
-                          <RotateCcw className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteForever(d.id)}
-                          title="Delete permanently"
-                          className="rounded p-1 text-[var(--ide-text-muted)] hover:bg-[var(--ide-bg-elevated)] hover:text-red-400"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </div>
-                    )}
+                          <button
+                            type="button"
+                            data-testid={`left-panel-slide-${idx + 1}-move-up`}
+                            disabled={idx === 0}
+                            onClick={() => onMoveSlide?.(idx, idx - 1)}
+                            title="Geser slide ke atas"
+                            className="rounded p-0.5 text-[var(--ide-text-secondary)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)] disabled:opacity-25 disabled:hover:bg-transparent"
+                          >
+                            <ChevronUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`left-panel-slide-${idx + 1}-move-down`}
+                            disabled={idx >= slides.length - 1}
+                            onClick={() => onMoveSlide?.(idx, idx + 1)}
+                            title="Geser slide ke bawah"
+                            className="rounded p-0.5 text-[var(--ide-text-secondary)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)] disabled:opacity-25 disabled:hover:bg-transparent"
+                          >
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`left-panel-slide-${idx + 1}-delete`}
+                            onClick={() => onDeleteSlide?.(idx)}
+                            title={slides.length > 1 ? 'Hapus slide ini' : 'Kosongkan isi slide'}
+                            className="rounded p-0.5 text-[var(--ide-text-muted)] hover:bg-red-500/15 hover:text-red-400"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 );
-              })
-            )}
-          </div>
+              })}
+
+              {canEdit && onAddSlide && (
+                <button
+                  type="button"
+                  data-testid="left-panel-add-slide-btn"
+                  onClick={onAddSlide}
+                  className="flex w-full shrink-0 items-center justify-center gap-1.5 rounded-[6px] border border-dashed border-[var(--ide-border-strong)] bg-[var(--ide-bg-input)]/40 py-2 text-[11px] font-medium text-[var(--ide-text-secondary)] transition hover:border-[var(--ide-accent)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-accent)]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Tambah Slide Baru</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="space-y-2 border-b border-[var(--ide-border)] p-2.5">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[var(--ide-text-muted)]" />
+                  <input
+                    type="text"
+                    value={explorerSearch}
+                    onChange={(e) => setExplorerSearch(e.target.value)}
+                    placeholder="Filter documents…"
+                    className="h-7 w-full rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] pr-2 pl-7 text-[11.5px] text-[var(--ide-text)] outline-none placeholder:text-[var(--ide-text-muted)] focus:border-[var(--ide-accent)]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-0.5 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5 text-[10.5px] font-medium">
+                  {(['all', 'starred', 'trash'] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setDocFilter(f)}
+                      className={`rounded-[3px] py-0.5 capitalize transition ${
+                        docFilter === f
+                          ? 'bg-[var(--ide-bg-active)] text-[var(--ide-accent)]'
+                          : 'text-[var(--ide-text-muted)] hover:text-[var(--ide-text)]'
+                      }`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex-1 space-y-0.5 overflow-y-auto p-1.5">
+                {filteredDocs.length === 0 ? (
+                  <div className="px-3 py-6 text-center text-[11.5px] text-[var(--ide-text-muted)]">
+                    No matching documents.
+                  </div>
+                ) : (
+                  filteredDocs.map((d) => {
+                    const isActive = d.id === activeDocId && activeTabId !== WELCOME_TAB_ID;
+                    const words = computeDocumentStats(d.content).words;
+                    return (
+                      <div
+                        key={d.id}
+                        className={`group flex items-center gap-1.5 rounded-[4px] px-2 py-1.5 transition ${
+                          isActive
+                            ? 'bg-[var(--ide-bg-active)] text-[var(--ide-text)]'
+                            : 'text-[var(--ide-text-secondary)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]'
+                        }`}
+                      >
+                        {renderDocIcon(d.docKind, isActive)}
+                        <button
+                          type="button"
+                          onClick={() => !d.trashed && onSelectDoc(d.id)}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <div className="truncate text-[12px] font-medium leading-tight">
+                            {d.title}
+                          </div>
+                          <div className="mt-0.5 font-mono text-[10px] text-[var(--ide-text-muted)]">
+                            {words}w · {formatRelativeTime(d.updatedAt)}
+                          </div>
+                        </button>
+
+                        {!d.trashed ? (
+                          <div className="flex items-center gap-0.5 opacity-0 transition group-hover:opacity-100">
+                            <button
+                              type="button"
+                              onClick={() => onToggleStarDoc(d.id)}
+                              title={d.starred ? 'Unstar' : 'Star'}
+                              className="rounded p-1 text-[var(--ide-text-muted)] hover:bg-[var(--ide-bg-elevated)] hover:text-amber-400"
+                            >
+                              <Star
+                                className={`h-3 w-3 ${
+                                  d.starred ? 'fill-amber-400 text-amber-400' : ''
+                                }`}
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDuplicateDoc(d.id)}
+                              title="Duplicate"
+                              className="rounded p-1 text-[var(--ide-text-muted)] hover:bg-[var(--ide-bg-elevated)] hover:text-[var(--ide-text)]"
+                            >
+                              <Copy className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onTrashDoc(d.id)}
+                              title="Move to trash"
+                              className="rounded p-1 text-[var(--ide-text-muted)] hover:bg-[var(--ide-bg-elevated)] hover:text-red-400"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              onClick={() => onRestoreDoc(d.id)}
+                              title="Restore"
+                              className="rounded p-1 text-[var(--ide-text-secondary)] hover:bg-[var(--ide-bg-elevated)] hover:text-[var(--ide-accent)]"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteForever(d.id)}
+                              title="Delete permanently"
+                              className="rounded p-1 text-[var(--ide-text-muted)] hover:bg-[var(--ide-bg-elevated)] hover:text-red-400"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </>
+          )}
         </div>
       )}
 
