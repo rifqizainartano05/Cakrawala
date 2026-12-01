@@ -1,6 +1,7 @@
 import { mergeAttributes, Node } from '@tiptap/core';
 
 export type CalloutVariant = 'info' | 'tip' | 'warning' | 'note';
+export type CalloutShape = 'default' | 'pill' | 'outline-pill' | 'card';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -26,6 +27,32 @@ export const Callout = Node.create({
           'data-callout': attributes.variant || 'info',
         }),
       },
+      shape: {
+        default: 'default',
+        parseHTML: (element) => (element.getAttribute('data-shape') as CalloutShape) || 'default',
+        renderHTML: (attributes) =>
+          attributes.shape && attributes.shape !== 'default'
+            ? { 'data-shape': attributes.shape }
+            : {},
+      },
+      bgColor: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('data-bg') || null,
+        renderHTML: (attributes) =>
+          attributes.bgColor ? { 'data-bg': attributes.bgColor } : {},
+      },
+      borderColor: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('data-border-color') || null,
+        renderHTML: (attributes) =>
+          attributes.borderColor ? { 'data-border-color': attributes.borderColor } : {},
+      },
+      textColor: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('data-text-color') || null,
+        renderHTML: (attributes) =>
+          attributes.textColor ? { 'data-text-color': attributes.textColor } : {},
+      },
     };
   },
 
@@ -34,10 +61,16 @@ export const Callout = Node.create({
   },
 
   renderHTML({ HTMLAttributes }) {
+    const inlineStyles: string[] = [];
+    if (HTMLAttributes['data-bg']) inlineStyles.push(`background-color: ${HTMLAttributes['data-bg']}`);
+    if (HTMLAttributes['data-border-color']) inlineStyles.push(`border-color: ${HTMLAttributes['data-border-color']}`);
+    if (HTMLAttributes['data-text-color']) inlineStyles.push(`color: ${HTMLAttributes['data-text-color']}`);
+
     return [
       'div',
       mergeAttributes(HTMLAttributes, {
         class: `doc-callout doc-callout-${HTMLAttributes['data-callout'] || 'info'}`,
+        ...(inlineStyles.length > 0 ? { style: inlineStyles.join('; ') } : {}),
       }),
       0,
     ];

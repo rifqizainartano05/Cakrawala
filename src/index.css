@@ -433,6 +433,51 @@
   background-color: #fffbeb;
 }
 
+.cakrawala-editor .ProseMirror .doc-callout[data-shape="pill"] {
+  border: none !important;
+  border-radius: 9999px;
+  padding: 0.48em 1.75em;
+  width: fit-content;
+  max-width: 92%;
+  margin: 0.55em auto;
+  text-align: center;
+}
+
+.cakrawala-editor .ProseMirror .doc-callout[data-shape="outline-pill"] {
+  border-width: 1.5px !important;
+  border-style: solid !important;
+  border-radius: 9999px;
+  padding: 0.34em 1.35em;
+  width: fit-content;
+  max-width: 86%;
+  margin: 0.45em auto;
+  text-align: center;
+}
+
+.cakrawala-editor .ProseMirror .doc-callout[data-shape="card"] {
+  border-width: 1.5px !important;
+  border-style: solid !important;
+  border-radius: 12px;
+  padding: 0.7em 1.1em;
+  margin: 0.7em 0;
+}
+
+.cakrawala-editor .ProseMirror .doc-callout[data-shape="pill"] p,
+.cakrawala-editor .ProseMirror .doc-callout[data-shape="outline-pill"] p {
+  margin: 0;
+}
+
+.cakrawala-editor .ProseMirror table[data-card-grid="true"] {
+  border-collapse: separate !important;
+  border-spacing: 12px 0 !important;
+  width: 100% !important;
+}
+
+.cakrawala-editor .ProseMirror table[data-card-grid="true"] td,
+.cakrawala-editor .ProseMirror table[data-card-grid="true"] td:first-child {
+  padding: 10px 14px !important;
+}
+
 .cakrawala-editor .ProseMirror .doc-callout-note {
   border-left-color: #64748b;
   background-color: #f8fafc;

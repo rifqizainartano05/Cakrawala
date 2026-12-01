@@ -3,7 +3,12 @@ import type { JSONContent } from '@tiptap/core';
 import { ChevronLeft, ChevronRight, Layers, Plus, Presentation, Sparkles, Trash2, X } from 'lucide-react';
 import { splitSlidesFromJson } from './PresentationToolbar';
 import { SlideMiniature, extractSlideTitle } from './SlidePreviewRenderer';
-import type { DocumentKind, DocumentStats, HeadingOutlineItem } from '../types/document';
+import type {
+  DocumentKind,
+  DocumentStats,
+  HeadingOutlineItem,
+  SlideDecorTheme,
+} from '../types/document';
 
 interface BottomPanelProps {
   isOpen: boolean;
@@ -15,6 +20,9 @@ interface BottomPanelProps {
   content?: JSONContent;
   aspectRatio?: '16:9' | '4:3';
   pageColor?: string;
+  decorTheme?: SlideDecorTheme;
+  slideDecorThemes?: SlideDecorTheme[];
+  slideNames?: string[];
   activeSlideIndex?: number;
   canEdit?: boolean;
   outline?: HeadingOutlineItem[];
@@ -36,6 +44,9 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
   content,
   aspectRatio = '16:9',
   pageColor = '#ffffff',
+  decorTheme = 'none',
+  slideDecorThemes,
+  slideNames,
   activeSlideIndex = 0,
   canEdit = true,
   onSelectSlide,
@@ -119,7 +130,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
       <div className="flex-1 overflow-x-auto overflow-y-hidden px-3 py-2.5">
         <div className="flex items-start gap-3">
           {slides.map((slideNodes, idx) => {
-            const titleText = extractSlideTitle(slideNodes);
+            const titleText = slideNames?.[idx]?.trim() || extractSlideTitle(slideNodes);
             const isCurrent = idx === activeSlideIndex;
             const isDropTarget = dragOverIdx === idx && dragIdx !== null && dragIdx !== idx;
             return (
@@ -178,6 +189,8 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
                   nodes={slideNodes}
                   aspectRatio={aspectRatio}
                   pageColor={pageColor}
+                  decorTheme={slideDecorThemes?.[idx] ?? decorTheme}
+                  slideIndex={idx}
                   thumbWidth={thumbW}
                   paddingCss="44px 64px"
                 />

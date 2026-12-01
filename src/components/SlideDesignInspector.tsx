@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Layers, LayoutTemplate, Search, Sliders, X } from 'lucide-react';
+import { Check, ChevronDown, Layers, LayoutTemplate, Search, Sliders, X } from 'lucide-react';
 import {
   CURATED_SLIDE_SWATCHES,
   SLIDE_DESIGN_TEMPLATES,
@@ -51,7 +51,6 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
       return (
         tpl.name.toLowerCase().includes(q) ||
         tpl.category.toLowerCase().includes(q) ||
-        tpl.subtitle.toLowerCase().includes(q) ||
         tpl.tags.some((t) => t.toLowerCase().includes(q))
       );
     });
@@ -195,61 +194,60 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
         </div>
       </div>
 
-      {/* 2. Curated Slide Design Templates Studio */}
+      {/* 2. Slide Templates Gallery */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold tracking-[0.06em] text-[var(--ide-text-muted)] uppercase">
             <LayoutTemplate className="h-3 w-3 text-[var(--ide-accent)]" />
-            Galeri Template Slide
+            Templates
           </span>
           <span className="font-mono text-[9.5px] text-[var(--ide-text-muted)]">
             {filteredTemplates.length} desain
           </span>
         </div>
 
-        {/* Template Search Input */}
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ide-text-muted)]" />
-          <input
-            type="text"
-            data-testid="slide-template-search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari template (kerja, kuliah, pitch...)"
-            className="h-8 w-full rounded-[5px] border border-[var(--ide-border)] bg-[var(--ide-bg-input)] pr-7 pl-8 text-[11.5px] text-[var(--ide-text)] outline-none placeholder:text-[var(--ide-text-muted)] focus:border-[var(--ide-accent)]"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Hapus pencarian template"
-              className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--ide-text-muted)] hover:text-[var(--ide-text)]"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          )}
-        </div>
-
-        {/* Category Filters */}
-        <div className="flex flex-wrap gap-1">
-          {SLIDE_TEMPLATE_CATEGORIES.map((cat) => {
-            const active = selectedCategory === cat;
-            return (
+        {/* Search Input + Category Dropdown */}
+        <div className="space-y-1.5">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ide-text-muted)]" />
+            <input
+              type="text"
+              data-testid="slide-template-search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari template (akademik, kerja...)"
+              className="h-8 w-full rounded-[5px] border border-[var(--ide-border)] bg-[var(--ide-bg-input)] pr-7 pl-8 text-[11.5px] text-[var(--ide-text)] outline-none placeholder:text-[var(--ide-text-muted)] focus:border-[var(--ide-accent)]"
+            />
+            {searchQuery && (
               <button
-                key={cat}
                 type="button"
-                data-testid={`slide-tpl-cat-${cat.toLowerCase()}`}
-                onClick={() => setSelectedCategory(cat)}
-                className={`rounded-[4px] border px-2 py-0.5 text-[10.5px] font-medium transition ${
-                  active
-                    ? 'border-[var(--ide-accent)] bg-[var(--ide-bg-active)] text-[var(--ide-accent)]'
-                    : 'border-[var(--ide-border)] bg-[var(--ide-bg-input)] text-[var(--ide-text-secondary)] hover:border-[var(--ide-border-strong)] hover:text-[var(--ide-text)]'
-                }`}
+                onClick={() => setSearchQuery('')}
+                aria-label="Hapus pencarian template"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[var(--ide-text-muted)] hover:text-[var(--ide-text)]"
               >
-                {cat}
+                <X className="h-3 w-3" />
               </button>
-            );
-          })}
+            )}
+          </div>
+
+          <div className="relative">
+            <select
+              aria-label="Kategori template slide"
+              data-testid="slide-tpl-category-select"
+              value={selectedCategory}
+              onChange={(e) =>
+                setSelectedCategory(e.target.value as 'Semua' | SlideTemplateCategory)
+              }
+              className="h-8 w-full appearance-none rounded-[5px] border border-[var(--ide-border)] bg-[var(--ide-bg-input)] pl-2.5 pr-8 text-[11.5px] font-medium text-[var(--ide-text)] outline-none focus:border-[var(--ide-accent)]"
+            >
+              {SLIDE_TEMPLATE_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  Kategori: {cat}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ide-text-muted)]" />
+          </div>
         </div>
 
         {/* Curated Designer Cards */}
@@ -290,6 +288,8 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
                         nodes={previewNodes}
                         aspectRatio={tpl.aspectRatio}
                         pageColor={tpl.pageColor}
+                        decorTheme={tpl.decorTheme}
+                        slideIndex={previewIdx}
                         thumbWidth={cardThumbWidth}
                         paddingCss="42px 54px"
                       />
@@ -299,7 +299,7 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
                     <div className="mt-1.5 flex w-full items-center justify-between px-0.5">
                       <span className="inline-flex items-center gap-1 font-mono text-[9.5px] text-[var(--ide-text-muted)]">
                         <Layers className="h-2.5 w-2.5" />
-                        Pratinjau {previewIdx + 1}/{tpl.slides.length}
+                        Halaman {previewIdx + 1}/{tpl.slides.length}
                       </span>
                       <div className="flex items-center gap-0.5">
                         {tpl.slides.map((_, sIdx) => (
@@ -309,7 +309,7 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
                             onClick={() =>
                               setPreviewSlideMap((prev) => ({ ...prev, [tpl.id]: sIdx }))
                             }
-                            title={`Lihat pratinjau slide ${sIdx + 1}`}
+                            title={`Lihat pratinjau halaman ${sIdx + 1}`}
                             className={`h-4 min-w-[16px] rounded px-1 font-mono text-[9px] font-semibold transition ${
                               previewIdx === sIdx
                                 ? 'bg-[var(--ide-accent)] text-white'
@@ -323,7 +323,7 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
                     </div>
                   </div>
 
-                  {/* Metadata & Apply Controls */}
+                  {/* Title, Halaman Count & Apply Controls (Zero Description) */}
                   <div className="space-y-2 p-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -336,9 +336,9 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
                             {tpl.name}
                           </h4>
                         </div>
-                        <p className="mt-0.5 text-[10px] leading-snug text-[var(--ide-text-muted)]">
-                          {tpl.subtitle}
-                        </p>
+                        <div className="mt-0.5 font-mono text-[10px] text-[var(--ide-text-muted)]">
+                          {tpl.slides.length} Halaman
+                        </div>
                       </div>
                       <span className="shrink-0 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] px-1.5 py-0.5 text-[9.5px] font-medium text-[var(--ide-text-secondary)]">
                         {tpl.category}
@@ -353,7 +353,7 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
                         onClick={() => onApplySlideTemplateDeck?.(tpl)}
                         className="flex-1 rounded-[4px] bg-[var(--ide-accent)] px-2 py-1 text-[10.5px] font-semibold text-white transition hover:brightness-110 disabled:opacity-45"
                       >
-                        Pakai Desain ({tpl.slides.length} Slide)
+                        Pakai
                       </button>
                       <button
                         type="button"

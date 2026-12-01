@@ -23,7 +23,13 @@ import {
   X,
 } from 'lucide-react';
 import { DOCUMENT_TEMPLATES } from '../data/templates';
-import type { DocumentKind, DocumentRecord, DocumentTemplate, HeadingOutlineItem } from '../types/document';
+import type {
+  DocumentKind,
+  DocumentRecord,
+  DocumentTemplate,
+  HeadingOutlineItem,
+  SlideDecorTheme,
+} from '../types/document';
 import { searchAcrossDocuments } from '../utils/documentDiagnostics';
 import { computeDocumentStats, formatRelativeTime } from '../utils/storage';
 import type { ActivityView } from './ActivityBar';
@@ -62,11 +68,15 @@ interface PrimarySidebarProps {
   presentationContent?: JSONContent;
   aspectRatio?: '16:9' | '4:3';
   pageColor?: string;
+  decorTheme?: SlideDecorTheme;
+  slideDecorThemes?: SlideDecorTheme[];
+  slideNames?: string[];
   activeSlideIndex?: number;
   onSelectSlide?: (slideIndex: number) => void;
   onAddSlide?: () => void;
   onMoveSlide?: (fromIndex: number, toIndex: number) => void;
   onDeleteSlide?: (slideIndex: number) => void;
+  onRenameSlide?: (slideIndex: number, nextName: string) => void;
 }
 
 function highlightMatch(text: string, query: string): React.ReactNode {
@@ -128,11 +138,15 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
   presentationContent,
   aspectRatio = '16:9',
   pageColor = '#FFFFFF',
+  decorTheme = 'none',
+  slideDecorThemes,
+  slideNames,
   activeSlideIndex = 0,
   onSelectSlide,
   onAddSlide,
   onMoveSlide,
   onDeleteSlide,
+  onRenameSlide,
 }) => {
   const [docFilter, setDocFilter] = useState<'all' | 'starred' | 'trash'>('all');
   const [explorerSearch, setExplorerSearch] = useState('');
@@ -140,6 +154,8 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
   const [explorerSubMode, setExplorerSubMode] = useState<'slides' | 'files'>('slides');
   const [slideDragIdx, setSlideDragIdx] = useState<number | null>(null);
   const [slideDragOverIdx, setSlideDragOverIdx] = useState<number | null>(null);
+  const [editingSlideIdx, setEditingSlideIdx] = useState<number | null>(null);
+  const [editingSlideName, setEditingSlideName] = useState('');
 
   const isPresentationWorkspace =
     activeDocKind === 'presentation' && activeTabId !== WELCOME_TAB_ID;
@@ -148,7 +164,14 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
     if (isPresentationWorkspace) {
       setExplorerSubMode('slides');
     }
+    setEditingSlideIdx(null);
   }, [activeDocId, isPresentationWorkspace]);
+
+  const commitSlideRename = () => {
+    if (editingSlideIdx === null) return;
+    onRenameSlide?.(editingSlideIdx, editingSlideName.trim());
+    setEditingSlideIdx(null);
+  };
 
   const slides = useMemo(() => {
     if (!isPresentationWorkspace || !presentationContent) return [];
@@ -190,7 +213,7 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
   const slideThumbW = Math.max(148, width - 34);
 
   const viewTitles: Record<ActivityView, string> = {
-    explorer: showSlideFilmstrip ? 'SLIDES WORKSPACE' : 'WORKSPACE DOCS',
+    explorer: showSlideFilmstrip ? 'SLIDES' : 'WORKSPACE DOCS',
     search: 'SEARCH WORKSPACE',
     outline: 'DOCUMENT OUTLINE',
     snippets: 'TEMPLATES',
@@ -292,7 +315,9 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
               className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2.5 space-y-2.5"
             >
               {slides.map((slideNodes, idx) => {
-                const titleText = extractSlideTitle(slideNodes);
+                const customName = slideNames?.[idx]?.trim();
+                const titleText = customName || extractSlideTitle(slideNodes);
+                const isEditingName = editingSlideIdx === idx;
                 const isCurrent = idx === activeSlideIndex;
                 const isDropTarget =
                   slideDragOverIdx === idx && slideDragIdx !== null && slideDragIdx !== idx;
@@ -301,17 +326,18 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
                     key={`left-slide-${idx}`}
                     role="button"
                     tabIndex={0}
-                    draggable={canEdit && slides.length > 1}
+                    draggable={canEdit && slides.length > 1 && !isEditingName}
                     data-testid={`left-panel-slide-${idx + 1}`}
                     onClick={() => onSelectSlide?.(idx)}
                     onKeyDown={(e) => {
+                      if (isEditingName) return;
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
                         onSelectSlide?.(idx);
                       }
                     }}
                     onDragStart={(e) => {
-                      if (!canEdit || slides.length <= 1) return;
+                      if (!canEdit || slides.length <= 1 || isEditingName) return;
                       setSlideDragIdx(idx);
                       e.dataTransfer.effectAllowed = 'move';
                       e.dataTransfer.setData('text/plain', String(idx));
@@ -353,6 +379,8 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
                           nodes={slideNodes}
                           aspectRatio={aspectRatio}
                           pageColor={pageColor}
+                          decorTheme={slideDecorThemes?.[idx] ?? decorTheme}
+                          slideIndex={idx}
                           thumbWidth={slideThumbW}
                           paddingCss="44px 64px"
                         />
@@ -363,9 +391,43 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
                       <span className="shrink-0 font-mono font-semibold text-[var(--ide-accent)]">
                         {idx + 1}
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-[var(--ide-text-secondary)]">
-                        {titleText}
-                      </span>
+                      {isEditingName ? (
+                        <input
+                          autoFocus
+                          type="text"
+                          data-testid={`left-panel-slide-${idx + 1}-name-input`}
+                          value={editingSlideName}
+                          onChange={(e) => setEditingSlideName(e.target.value)}
+                          onClick={(e) => e.stopPropagation()}
+                          onDoubleClick={(e) => e.stopPropagation()}
+                          onBlur={commitSlideRename}
+                          onKeyDown={(e) => {
+                            e.stopPropagation();
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              commitSlideRename();
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              setEditingSlideIdx(null);
+                            }
+                          }}
+                          className="min-w-0 flex-1 rounded border border-[var(--ide-accent)] bg-[var(--ide-bg-input)] px-1 py-0 text-[10.5px] text-[var(--ide-text)] outline-none"
+                        />
+                      ) : (
+                        <span
+                          data-testid={`left-panel-slide-${idx + 1}-name`}
+                          onDoubleClick={(e) => {
+                            if (!canEdit) return;
+                            e.stopPropagation();
+                            setEditingSlideIdx(idx);
+                            setEditingSlideName(slideNames?.[idx] || titleText);
+                          }}
+                          title={canEdit ? 'Klik 2x untuk ubah nama slide' : titleText}
+                          className="min-w-0 flex-1 cursor-text truncate text-[var(--ide-text-secondary)]"
+                        >
+                          {titleText}
+                        </span>
+                      )}
                       {canEdit && (
                         <div
                           className="flex shrink-0 items-center gap-0.5"

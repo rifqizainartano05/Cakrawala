@@ -180,9 +180,24 @@ export interface SpreadsheetData {
   cells: Record<string, SpreadsheetCell>;
 }
 
+export type SlideDecorTheme =
+  | 'none'
+  | 'bauhaus-cobalt'
+  | 'executive-navy'
+  | 'obsidian-grid'
+  | 'editorial-arch'
+  | 'emerald-scholar'
+  | 'botanical-sage'
+  | 'amber-boardroom'
+  | 'monograph-ivory'
+  | 'swiss-minimal';
+
 export interface PresentationMeta {
   aspectRatio?: '16:9' | '4:3';
   transition?: 'none' | 'fade' | 'slide';
+  decorTheme?: SlideDecorTheme;
+  slideDecorThemes?: SlideDecorTheme[];
+  slideNames?: string[];
 }
 
 export interface EditActivityEntry {

@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
+import type { SlideDecorTheme } from '../types/document';
 
 export type SlideTemplateCategory = 'Kerja' | 'Pendidikan' | 'Bisnis' | 'Editorial';
 
@@ -6,10 +7,10 @@ export interface SlideDesignTemplate {
   id: string;
   name: string;
   category: SlideTemplateCategory;
-  subtitle: string;
   tags: string[];
   pageColor: string;
   accentColor: string;
+  decorTheme: SlideDecorTheme;
   aspectRatio: '16:9' | '4:3';
   transition: 'none' | 'fade' | 'slide';
   slides: JSONContent[][];
@@ -60,9 +61,14 @@ function txt(text: string, spec?: TextMarkSpec): JSONContent {
   return marks.length > 0 ? { type: 'text', text, marks } : { type: 'text', text };
 }
 
-function eyebrow(label: string, color: string): JSONContent {
+function eyebrow(
+  label: string,
+  color: string,
+  align: 'left' | 'center' = 'left'
+): JSONContent {
   return {
     type: 'paragraph',
+    attrs: { textAlign: align },
     content: [txt(label.toUpperCase(), { bold: true, color, fontSize: '9.5pt' })],
   };
 }
@@ -133,6 +139,42 @@ function calloutBox(
   };
 }
 
+function pillBadge(
+  text: string,
+  opts: {
+    shape: 'pill' | 'outline-pill' | 'card';
+    bgColor: string;
+    borderColor?: string;
+    textColor: string;
+    fontSize?: string;
+    bold?: boolean;
+  }
+): JSONContent {
+  return {
+    type: 'callout',
+    attrs: {
+      variant: 'info',
+      shape: opts.shape,
+      bgColor: opts.bgColor,
+      borderColor: opts.borderColor || opts.bgColor,
+      textColor: opts.textColor,
+    },
+    content: [
+      {
+        type: 'paragraph',
+        attrs: { textAlign: 'center' },
+        content: [
+          txt(text, {
+            bold: opts.bold ?? true,
+            color: opts.textColor,
+            fontSize: opts.fontSize || '11pt',
+          }),
+        ],
+      },
+    ],
+  };
+}
+
 function quote(text: string, color?: string): JSONContent {
   return {
     type: 'blockquote',
@@ -140,18 +182,27 @@ function quote(text: string, color?: string): JSONContent {
   };
 }
 
-function panelRow(
-  cells: Array<{ bg: string; content: JSONContent[] }>
+function cardRow(
+  cells: Array<{
+    bg: string;
+    borderColor?: string;
+    radius?: string;
+    content: JSONContent[];
+  }>
 ): JSONContent {
   return {
     type: 'table',
-    attrs: { borderless: true },
+    attrs: { borderless: true, cardGrid: true },
     content: [
       {
         type: 'tableRow',
         content: cells.map((cell) => ({
           type: 'tableCell',
-          attrs: { backgroundColor: cell.bg },
+          attrs: {
+            backgroundColor: cell.bg,
+            ...(cell.borderColor ? { cellBorderColor: cell.borderColor } : {}),
+            ...(cell.radius ? { cellRadius: cell.radius } : {}),
+          },
           content: cell.content,
         })),
       },
@@ -205,13 +256,137 @@ function dataTable(
 
 export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
   {
+    id: 'pendidikan-akademik',
+    name: 'Presentasi Akademik',
+    category: 'Pendidikan',
+    tags: ['pendidikan', 'akademik', 'kuliah', 'kampus', 'seminar', 'skripsi', 'bauhaus', 'biru'],
+    pageColor: '#FFFFFF',
+    accentColor: '#0B4F9E',
+    decorTheme: 'bauhaus-cobalt',
+    aspectRatio: '16:9',
+    transition: 'fade',
+    slides: [
+      [
+        pillBadge('INSTITUSI AKADEMIK · FAKULTAS', {
+          shape: 'outline-pill',
+          bgColor: '#FFFFFF',
+          borderColor: '#0B4F9E',
+          textColor: '#0F172A',
+          fontSize: '10pt',
+        }),
+        eyebrow('PRESENTASI', '#0B4F9E', 'center'),
+        h1('AKADEMIK', { color: '#0F172A', fontSize: '30pt' }, 'center'),
+        pillBadge('Menggali Potensi dan Pengetahuan', {
+          shape: 'pill',
+          bgColor: '#0B4F9E',
+          textColor: '#FFFFFF',
+          fontSize: '12.5pt',
+        }),
+        cardRow([
+          {
+            bg: '#FFFFFF',
+            borderColor: '#0B4F9E',
+            radius: '9999px',
+            content: [
+              p([txt('Disusun oleh:', { color: '#334155', fontSize: '9.5pt' })], 'center'),
+              p([txt('Rosa Maria Aguado', { bold: true, color: '#0F172A', fontSize: '11pt' })], 'center'),
+            ],
+          },
+          {
+            bg: '#FFFFFF',
+            borderColor: '#0B4F9E',
+            radius: '9999px',
+            content: [
+              p([txt('Tanggal:', { color: '#334155', fontSize: '9.5pt' })], 'center'),
+              p([txt('25 Februari 2026', { bold: true, color: '#0F172A', fontSize: '11pt' })], 'center'),
+            ],
+          },
+        ]),
+      ],
+      [
+        eyebrow('BAGIAN 01 · PENDAHULUAN', '#0B4F9E'),
+        h2('Latar Belakang & Tujuan Pembelajaran', { color: '#0F172A' }),
+        cardRow([
+          {
+            bg: '#EFF6FF',
+            borderColor: '#0B4F9E',
+            radius: '12px',
+            content: [
+              p([txt('01 · RUMUSAN KAJIAN', { bold: true, color: '#0B4F9E', fontSize: '9.5pt' })]),
+              p([txt('Memetakan konsep dasar, fenomena aktual, dan kesenjangan teori di lapangan.')]),
+            ],
+          },
+          {
+            bg: '#FFFBEB',
+            borderColor: '#F59E0B',
+            radius: '12px',
+            content: [
+              p([txt('02 · TARGET CAPAIAN', { bold: true, color: '#B45309', fontSize: '9.5pt' })]),
+              p([txt('Mendorong penalaran kritis serta sintesis data ilmiah secara sistematis.')]),
+            ],
+          },
+          {
+            bg: '#EFF6FF',
+            borderColor: '#0B4F9E',
+            radius: '12px',
+            content: [
+              p([txt('03 · METODE EVALUASI', { bold: true, color: '#0B4F9E', fontSize: '9.5pt' })]),
+              p([txt('Validasi studi kasus nyata dan diskusi terarah berbasis indikator terukur.')]),
+            ],
+          },
+        ]),
+      ],
+      [
+        eyebrow('BAGIAN 02 · KERANGKA ANALISIS', '#0B4F9E'),
+        h2('Matriks Variabel & Metode Penelitian', { color: '#0F172A' }),
+        dataTable(
+          ['Komponen Studi', 'Pendekatan', 'Instrumen Data', 'Keluaran'],
+          [
+            ['Landasan Teori', 'Tinjauan Literatur Sistematis', 'Jurnal Terindeks 2021–2026', 'Sintesis Kerangka'],
+            ['Pengumpulan Data', 'Survei & Observasi Lapangan', 'Kuesioner Tervalidasi (n=150)', 'Dataset Terbersih'],
+            ['Analisis Statistik', 'Regresi & Uji Komparasi', 'Perangkat Lunak Statistik', 'Validasi Hipotesis'],
+          ],
+          { headerBg: '#0B4F9E', headerText: '#FFFFFF' }
+        ),
+      ],
+      [
+        eyebrow('BAGIAN 03 · PENUTUP', '#0B4F9E', 'center'),
+        h1('Kesimpulan & Sesi Tanya Jawab', { color: '#0F172A' }, 'center'),
+        pillBadge('Terima kasih atas perhatian Bapak/Ibu Dosen dan rekan peserta.', {
+          shape: 'pill',
+          bgColor: '#0B4F9E',
+          textColor: '#FFFFFF',
+          fontSize: '11.5pt',
+        }),
+        cardRow([
+          {
+            bg: '#FFFBEB',
+            borderColor: '#F59E0B',
+            radius: '9999px',
+            content: [
+              p([txt('Korespondensi: akademik@institusi.ac.id', { bold: true, color: '#92400E', fontSize: '10pt' })], 'center'),
+            ],
+          },
+          {
+            bg: '#EFF6FF',
+            borderColor: '#0B4F9E',
+            radius: '9999px',
+            content: [
+              p([txt('Lampiran Materi: Modul & Data Lengkap', { bold: true, color: '#0B4F9E', fontSize: '10pt' })], 'center'),
+            ],
+          },
+        ]),
+      ],
+    ],
+  },
+  {
     id: 'kerja-eksekutif',
     name: 'Laporan Kinerja Kuartalan',
     category: 'Kerja',
-    subtitle: 'Grid Swiss 3-kolom KPI · putih bersih & tegas',
     tags: ['kerja', 'laporan', 'kpi', 'kuartal', 'evaluasi', 'kantor', 'tim'],
     pageColor: '#FFFFFF',
     accentColor: '#1D4ED8',
+    decorTheme: 'executive-navy',
     aspectRatio: '16:9',
     transition: 'fade',
     slides: [
@@ -225,28 +400,34 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           ),
         ]),
         hr(),
-        panelRow([
+        cardRow([
           {
-            bg: '#F8FAFC',
+            bg: '#EFF6FF',
+            borderColor: '#BFDBFE',
+            radius: '10px',
             content: [
-              p([txt('PERTUMBUHAN PENDAPATAN', { bold: true, color: '#64748B', fontSize: '9pt' })]),
+              p([txt('PERTUMBUHAN PENDAPATAN', { bold: true, color: '#1D4ED8', fontSize: '9pt' })]),
               h2('+28,4%', { color: '#1D4ED8' }),
               p([txt('Melampaui target awal 22%', { color: '#475569', fontSize: '10pt' })]),
             ],
           },
           {
             bg: '#F8FAFC',
+            borderColor: '#CBD5E1',
+            radius: '10px',
             content: [
-              p([txt('RETENSI KLIEN AKTIF', { bold: true, color: '#64748B', fontSize: '9pt' })]),
+              p([txt('RETENSI KLIEN AKTIF', { bold: true, color: '#475569', fontSize: '9pt' })]),
               h2('94,2%', { color: '#0F172A' }),
               p([txt('Naik 3,1 poin kuartalan', { color: '#475569', fontSize: '10pt' })]),
             ],
           },
           {
-            bg: '#F8FAFC',
+            bg: '#ECFDF5',
+            borderColor: '#A7F3D0',
+            radius: '10px',
             content: [
-              p([txt('EFISIENSI ANGGARAN', { bold: true, color: '#64748B', fontSize: '9pt' })]),
-              h2('17,6%', { color: '#0F766E' }),
+              p([txt('EFISIENSI ANGGARAN', { bold: true, color: '#047857', fontSize: '9pt' })]),
+              h2('17,6%', { color: '#047857' }),
               p([txt('Optimalisasi alur pengadaan', { color: '#475569', fontSize: '10pt' })]),
             ],
           },
@@ -263,16 +444,18 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
             ['Pengembangan Produk', '6 Rilis', '6 Rilis', 'Tepat Waktu'],
             ['Operasional Regional', '85 Wilayah', '91 Wilayah', 'Terlampaui'],
           ],
-          { headerBg: '#F1F5F9', headerText: '#0F172A' }
+          { headerBg: '#1D4ED8', headerText: '#FFFFFF' }
         ),
       ],
       [
         eyebrow('ANALISIS HAMBATAN & MITIGASI', '#1D4ED8'),
         h2('Tantangan Utama & Rencana Perbaikan', { color: '#0F172A' }),
         hr(),
-        panelRow([
+        cardRow([
           {
             bg: '#FEF2F2',
+            borderColor: '#FECACA',
+            radius: '10px',
             content: [
               p([txt('KENDALA TERIDENTIFIKASI', { bold: true, color: '#991B1B', fontSize: '9.5pt' })]),
               bullets([
@@ -283,6 +466,8 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           },
           {
             bg: '#F0FDF4',
+            borderColor: '#BBF7D0',
+            radius: '10px',
             content: [
               p([txt('LANGKAH MITIGASI Q1', { bold: true, color: '#166534', fontSize: '9.5pt' })]),
               bullets([
@@ -313,10 +498,10 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
     id: 'kerja-sprint',
     name: 'Sprint Review & Roadmap',
     category: 'Kerja',
-    subtitle: 'Gelap obsidian kontras tinggi · metrik teknik & rilis',
     tags: ['kerja', 'sprint', 'produk', 'teknologi', 'roadmap', 'engineering', 'dark'],
     pageColor: '#0F172A',
     accentColor: '#38BDF8',
+    decorTheme: 'obsidian-grid',
     aspectRatio: '16:9',
     transition: 'slide',
     slides: [
@@ -329,9 +514,11 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           }),
         ]),
         hr(),
-        panelRow([
+        cardRow([
           {
             bg: '#1E293B',
+            borderColor: '#38BDF8',
+            radius: '10px',
             content: [
               p([txt('LATENSI P95', { bold: true, color: '#38BDF8', fontSize: '9pt' })]),
               h2('142 ms', { color: '#F8FAFC' }),
@@ -340,6 +527,8 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           },
           {
             bg: '#1E293B',
+            borderColor: '#334155',
+            radius: '10px',
             content: [
               p([txt('KETERSEDIAAN', { bold: true, color: '#38BDF8', fontSize: '9pt' })]),
               h2('99,96%', { color: '#F8FAFC' }),
@@ -348,6 +537,8 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           },
           {
             bg: '#1E293B',
+            borderColor: '#334155',
+            radius: '10px',
             content: [
               p([txt('UJI OTOMATIS', { bold: true, color: '#38BDF8', fontSize: '9pt' })]),
               h2('184 Kasus', { color: '#F8FAFC' }),
@@ -367,7 +558,7 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
             ['Antarmuka Panel Slide Baru', 'Tim Desain UI', 'Rilis Bertahap', 'Umpan balik beta sangat positif'],
             ['Audit Log Perubahan Tim', 'Tim Keamanan', 'Tahap QA', 'Jadwal rilis pekan depan'],
           ],
-          { headerBg: '#1E293B', headerText: '#F8FAFC', cellText: '#E2E8F0' }
+          { headerBg: '#1E293B', headerText: '#38BDF8', cellText: '#E2E8F0' }
         ),
       ],
       [
@@ -401,10 +592,10 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
     id: 'kerja-proposal',
     name: 'Proposal Proyek & Anggaran',
     category: 'Kerja',
-    subtitle: 'Slate formal · jadwal fase & struktur biaya',
     tags: ['kerja', 'proposal', 'proyek', 'anggaran', 'timeline', 'tender'],
     pageColor: '#F8FAFC',
     accentColor: '#1E40AF',
+    decorTheme: 'swiss-minimal',
     aspectRatio: '16:9',
     transition: 'fade',
     slides: [
@@ -415,7 +606,13 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
         quote(
           'Usulan implementasi platform kerja terpadu untuk memangkas waktu pemrosesan administrasi hingga 45% pada tahun anggaran berjalan.'
         ),
-        p([txt('Diajukan oleh: Divisi Transformasi Operasional · Estimasi Durasi: 16 Minggu', { color: '#475569' })]),
+        pillBadge('Divisi Transformasi Operasional · Estimasi 16 Minggu', {
+          shape: 'outline-pill',
+          bgColor: '#FFFFFF',
+          borderColor: '#1E40AF',
+          textColor: '#1E40AF',
+          fontSize: '10pt',
+        }),
       ],
       [
         eyebrow('LINI MASA PELAKSANAAN', '#1E40AF'),
@@ -428,7 +625,7 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
             ['Fase III', 'Uji coba terbatas di 3 divisi perintis', 'Minggu 9 – 12', 'Laporan evaluasi & perbaikan'],
             ['Fase IV', 'Peluncuran penuh & pelatihan pegawai', 'Minggu 13 – 16', 'Serah terima operasional'],
           ],
-          { headerBg: '#E2E8F0', headerText: '#0F172A' }
+          { headerBg: '#1E40AF', headerText: '#FFFFFF' }
         ),
       ],
       [
@@ -448,9 +645,11 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
       [
         eyebrow('KEPUTUSAN & PERSETUJUAN', '#1E40AF'),
         h2('Dampak Terukur & Langkah Selanjutnya', { color: '#0F172A' }),
-        panelRow([
+        cardRow([
           {
             bg: '#FFFFFF',
+            borderColor: '#1E40AF',
+            radius: '10px',
             content: [
               p([txt('PROYEKSI ROI', { bold: true, color: '#1E40AF', fontSize: '9pt' })]),
               h2('9 Bulan', { color: '#0F172A' }),
@@ -459,6 +658,8 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           },
           {
             bg: '#FFFFFF',
+            borderColor: '#CBD5E1',
+            radius: '10px',
             content: [
               p([txt('PERSETUJUAN DIBUTUHKAN', { bold: true, color: '#1E40AF', fontSize: '9pt' })]),
               bullets([
@@ -475,10 +676,10 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
     id: 'pendidikan-kuliah',
     name: 'Materi Kuliah & Silabus',
     category: 'Pendidikan',
-    subtitle: 'Kertas hangat Georgia editorial · kuliah & modul ajar',
     tags: ['pendidikan', 'kuliah', 'dosen', 'mahasiswa', 'materi', 'silabus', 'sekolah'],
     pageColor: '#FAF8F5',
     accentColor: '#9A3412',
+    decorTheme: 'editorial-arch',
     aspectRatio: '16:9',
     transition: 'fade',
     slides: [
@@ -486,16 +687,20 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
         eyebrow('MODUL KULIAH 03 · SEMESTER GANJIL', '#9A3412'),
         h1('Arsitektur Sistem & Pemodelan Informasi', { color: '#292524', fontFamily: 'Georgia, serif' }),
         hr(),
-        panelRow([
+        cardRow([
           {
             bg: '#F2ECE1',
+            borderColor: '#D6C7B2',
+            radius: '10px',
             content: [
               p([txt('DOSEN PENGAMPU', { bold: true, color: '#9A3412', fontSize: '9pt' })]),
               p([txt('Dr. Rina Kusumawardani, M.Kom.', { bold: true, color: '#292524' })]),
             ],
           },
           {
-            bg: '#F2ECE1',
+            bg: '#FFFFFF',
+            borderColor: '#D6C7B2',
+            radius: '10px',
             content: [
               p([txt('KODE & BOBOT', { bold: true, color: '#9A3412', fontSize: '9pt' })]),
               p([txt('IF-304 · 3 SKS (Teori & Praktikum)', { bold: true, color: '#292524' })]),
@@ -520,9 +725,11 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
       [
         eyebrow('KERANGKA KONSEP INTI', '#9A3412'),
         h2('Perbandingan Pendekatan Monolitik vs Modular', { color: '#292524', fontFamily: 'Georgia, serif' }),
-        panelRow([
+        cardRow([
           {
             bg: '#F2ECE1',
+            borderColor: '#D6C7B2',
+            radius: '10px',
             content: [
               p([txt('PENDEKATAN TERPUSAT', { bold: true, color: '#9A3412', fontSize: '9.5pt' })]),
               bullets([
@@ -534,6 +741,8 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           },
           {
             bg: '#FFFFFF',
+            borderColor: '#9A3412',
+            radius: '10px',
             content: [
               p([txt('PENDEKATAN MODULAR', { bold: true, color: '#292524', fontSize: '9.5pt' })]),
               bullets([
@@ -563,10 +772,10 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
     id: 'pendidikan-skripsi',
     name: 'Sidang Skripsi & Tesis',
     category: 'Pendidikan',
-    subtitle: 'Putih akademis formal · metodologi & uji hipotesis',
     tags: ['pendidikan', 'skripsi', 'tesis', 'disertasi', 'seminar', 'penelitian', 'kampus'],
     pageColor: '#FFFFFF',
     accentColor: '#065F46',
+    decorTheme: 'emerald-scholar',
     aspectRatio: '16:9',
     transition: 'none',
     slides: [
@@ -576,9 +785,11 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           color: '#0F172A',
         }),
         hr(),
-        panelRow([
+        cardRow([
           {
             bg: '#ECFDF5',
+            borderColor: '#065F46',
+            radius: '12px',
             content: [
               p([txt('PENELITI', { bold: true, color: '#065F46', fontSize: '9pt' })]),
               p([txt('Bagas Pratama · NIM 21041098', { bold: true, color: '#0F172A' })]),
@@ -586,6 +797,8 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           },
           {
             bg: '#F8FAFC',
+            borderColor: '#CBD5E1',
+            radius: '12px',
             content: [
               p([txt('TIM PEMBIMBING', { bold: true, color: '#475569', fontSize: '9pt' })]),
               p([txt('1. Prof. Hendra Wijaya, Ph.D.\n2. Nadia Larasati, M.Sc.', { color: '#0F172A' })]),
@@ -617,15 +830,17 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
             ['Kompetensi Digital (X2)', 'Literasi alur kerja elektronik', 'Likert 1–5', 'Uji Praktik & Survei'],
             ['Produktivitas Layanan (Y)', 'Waktu penyelesaian berkas (jam)', 'Rasio', 'Log Sistem Kuartal II–III'],
           ],
-          { headerBg: '#ECFDF5', headerText: '#065F46' }
+          { headerBg: '#065F46', headerText: '#FFFFFF' }
         ),
       ],
       [
         eyebrow('BAB IV & V · TEMUAN & KESIMPULAN', '#065F46'),
         h2('Ringkasan Uji Hipotesis & Implikasi', { color: '#0F172A' }),
-        panelRow([
+        cardRow([
           {
-            bg: '#F8FAFC',
+            bg: '#ECFDF5',
+            borderColor: '#065F46',
+            radius: '10px',
             content: [
               p([txt('KOEFISIEN DETERMINASI', { bold: true, color: '#065F46', fontSize: '9pt' })]),
               h2('R² = 0,684', { color: '#065F46' }),
@@ -634,6 +849,8 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           },
           {
             bg: '#F8FAFC',
+            borderColor: '#CBD5E1',
+            radius: '10px',
             content: [
               p([txt('KESIMPULAN UTAMA', { bold: true, color: '#0F172A', fontSize: '9pt' })]),
               bullets([
@@ -650,10 +867,10 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
     id: 'pendidikan-pelatihan',
     name: 'Lokakarya & Modul Pelatihan',
     category: 'Pendidikan',
-    subtitle: 'Sage ivory · panduan praktik & rubrik kompetensi',
     tags: ['pendidikan', 'pelatihan', 'workshop', 'guru', 'kursus', 'bootcamp', 'sekolah'],
     pageColor: '#F4F7F4',
     accentColor: '#14532D',
+    decorTheme: 'botanical-sage',
     aspectRatio: '16:9',
     transition: 'slide',
     slides: [
@@ -666,9 +883,11 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           }),
         ]),
         hr(),
-        panelRow([
+        cardRow([
           {
             bg: '#FFFFFF',
+            borderColor: '#86EFAC',
+            radius: '10px',
             content: [
               p([txt('DURASI PROGRAM', { bold: true, color: '#14532D', fontSize: '9pt' })]),
               p([txt('2 Hari · 12 Jam Tatap Muka', { bold: true })]),
@@ -676,6 +895,8 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           },
           {
             bg: '#FFFFFF',
+            borderColor: '#86EFAC',
+            radius: '10px',
             content: [
               p([txt('METODE BELAJAR', { bold: true, color: '#14532D', fontSize: '9pt' })]),
               p([txt('30% Prinsip Dasar · 70% Praktik', { bold: true })]),
@@ -691,10 +912,10 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           [
             ['Sesi 1', 'Hierarki Informasi & Tipografi Dokumen', '90 Menit', 'Draf kerangka laporan resmi'],
             ['Sesi 2', 'Korespondensi & Format Surat Baku', '120 Menit', 'Surat dinas & kop tervalidasi'],
-            ['Sesi 3', 'Visualisasi Data & Desain Slide Non-Klisé', '120 Menit', 'Deck presentasi 4 slide'],
+            ['Sesi 3', 'Visualisasi Data & Desain Slide Modern', '120 Menit', 'Deck presentasi 4 halaman'],
             ['Sesi 4', 'Simulasi Presentasi & Umpan Balik Rekan', '90 Menit', 'Evaluasi rubrik kelulusan'],
           ],
-          { headerBg: '#DCFCE7', headerText: '#14532D' }
+          { headerBg: '#14532D', headerText: '#FFFFFF' }
         ),
       ],
       [
@@ -745,10 +966,10 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
     id: 'bisnis-pitch',
     name: 'Pitch Deck & Strategi Pendanaan',
     category: 'Bisnis',
-    subtitle: 'Midnight boardroom · investor traksi & unit ekonomi',
     tags: ['bisnis', 'pitch', 'startup', 'investor', 'pendanaan', 'keuangan', 'dark'],
     pageColor: '#1E293B',
     accentColor: '#F59E0B',
+    decorTheme: 'amber-boardroom',
     aspectRatio: '16:9',
     transition: 'fade',
     slides: [
@@ -761,9 +982,11 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           }),
         ]),
         hr(),
-        panelRow([
+        cardRow([
           {
             bg: '#0F172A',
+            borderColor: '#F59E0B',
+            radius: '10px',
             content: [
               p([txt('PENDAPATAN BERULANG (ARR)', { bold: true, color: '#F59E0B', fontSize: '9pt' })]),
               h2('Rp 6,4 M', { color: '#F8FAFC' }),
@@ -772,6 +995,8 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           },
           {
             bg: '#0F172A',
+            borderColor: '#334155',
+            radius: '10px',
             content: [
               p([txt('NET DOLLAR RETENTION', { bold: true, color: '#F59E0B', fontSize: '9pt' })]),
               h2('118%', { color: '#F8FAFC' }),
@@ -780,6 +1005,8 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           },
           {
             bg: '#0F172A',
+            borderColor: '#334155',
+            radius: '10px',
             content: [
               p([txt('KLIEN KORPORASI', { bold: true, color: '#F59E0B', fontSize: '9pt' })]),
               h2('34 Akun', { color: '#F8FAFC' }),
@@ -791,9 +1018,11 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
       [
         eyebrow('MASALAH PASAR VS SOLUSI KAMI', '#F59E0B'),
         h2('Mengapa Tim Enterprise Beralih Sekarang', { color: '#F8FAFC' }),
-        panelRow([
+        cardRow([
           {
             bg: '#0F172A',
+            borderColor: '#EF4444',
+            radius: '10px',
             content: [
               p([txt('REALITA SAAT INI', { bold: true, color: '#F87171', fontSize: '9.5pt' })]),
               bullets(
@@ -808,6 +1037,8 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           },
           {
             bg: '#0F172A',
+            borderColor: '#10B981',
+            radius: '10px',
             content: [
               p([txt('KEUNGGULAN CAKRAWALA', { bold: true, color: '#34D399', fontSize: '9.5pt' })]),
               bullets(
@@ -855,10 +1086,10 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
     id: 'bisnis-direksi',
     name: 'Rapat Direksi & Tinjauan Bisnis',
     category: 'Bisnis',
-    subtitle: 'Kertas gading hangat · kinerja finansial & PIC keputusan',
     tags: ['bisnis', 'direksi', 'manajemen', 'keuangan', 'rapat', 'strategi'],
     pageColor: '#FFFDF7',
     accentColor: '#B45309',
+    decorTheme: 'editorial-arch',
     aspectRatio: '16:9',
     transition: 'fade',
     slides: [
@@ -918,10 +1149,10 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
     id: 'editorial-monograf',
     name: 'Brief Kebijakan & Kajian Strategis',
     category: 'Editorial',
-    subtitle: 'Serif editorial majalah · abstrak riset & skenario A/B',
     tags: ['editorial', 'kebijakan', 'kajian', 'riset', 'policy', 'analisis'],
     pageColor: '#FAF8F5',
     accentColor: '#7F1D1D',
+    decorTheme: 'monograph-ivory',
     aspectRatio: '16:9',
     transition: 'fade',
     slides: [
@@ -943,9 +1174,11 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           color: '#1E293B',
           fontFamily: 'Georgia, serif',
         }),
-        panelRow([
+        cardRow([
           {
             bg: '#F3EEE5',
+            borderColor: '#D6CFC2',
+            radius: '10px',
             content: [
               p([txt('OPSI A · TRANSISI BERTAHAP', { bold: true, color: '#7F1D1D', fontSize: '9.5pt' })]),
               bullets([
@@ -957,6 +1190,8 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           },
           {
             bg: '#FFFFFF',
+            borderColor: '#7F1D1D',
+            radius: '10px',
             content: [
               p([txt('OPSI B · KONSOLIDASI PENUH', { bold: true, color: '#1E293B', fontSize: '9.5pt' })]),
               bullets([
@@ -981,7 +1216,7 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
             ['Kecepatan Layanan Publik', 'Turun 1,5 hari kerja', 'Turun 3,0 hari kerja'],
             ['Kesiapan SDM Daerah', 'Tinggi (Adaptif)', 'Memerlukan pelatihan ekstra'],
           ],
-          { headerBg: '#FEE2E2', headerText: '#7F1D1D' }
+          { headerBg: '#7F1D1D', headerText: '#FFFFFF' }
         ),
       ],
       [
@@ -1002,21 +1237,26 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
     id: 'editorial-minimal',
     name: 'Minimalis Swiss Bersih',
     category: 'Editorial',
-    subtitle: 'Putih murni monokrom · fokus gagasan & pembicara kunci',
     tags: ['editorial', 'minimalis', 'bersih', 'keynote', 'seminar', 'modern'],
     pageColor: '#FFFFFF',
     accentColor: '#111827',
+    decorTheme: 'swiss-minimal',
     aspectRatio: '16:9',
     transition: 'fade',
     slides: [
       [
-        eyebrow('KEYNOTE · PRESENTASI UTAMA', '#64748B'),
-        h1('Membangun Standar Kejelasan dalam Komunikasi Kerja', { color: '#111827' }),
-        hr(),
-        p([txt('Pembicara Utama · Departemen Desain & Strategi', { color: '#475569' })]),
+        eyebrow('KEYNOTE · PRESENTASI UTAMA', '#64748B', 'center'),
+        h1('Membangun Standar Kejelasan dalam Komunikasi Kerja', { color: '#111827' }, 'center'),
+        pillBadge('Pembicara Utama · Departemen Desain & Strategi', {
+          shape: 'outline-pill',
+          bgColor: '#FFFFFF',
+          borderColor: '#111827',
+          textColor: '#111827',
+          fontSize: '10.5pt',
+        }),
       ],
       [
-        eyebrow('PRINSIP DASAR', '#64748B'),
+        eyebrow('PRINSIP DASAR', '#64748B', 'center'),
         h1('Kejelasan bukan sekadar estetika, melainkan kecepatan pengambilan keputusan.', {
           color: '#111827',
         }, 'center'),
@@ -1028,9 +1268,11 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
       [
         eyebrow('DUA PILAR PENERAPAN', '#64748B'),
         h2('Disiplin Struktur & Kontras', { color: '#111827' }),
-        panelRow([
+        cardRow([
           {
             bg: '#F8FAFC',
+            borderColor: '#CBD5E1',
+            radius: '10px',
             content: [
               p([txt('01 · STRUKTUR DATA', { bold: true, color: '#111827', fontSize: '9.5pt' })]),
               p([txt('Gunakan tabel ringkas dan judul berbasis simpulan, bukan daftar istilah tanpa konteks.')]),
@@ -1038,6 +1280,8 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           },
           {
             bg: '#F8FAFC',
+            borderColor: '#CBD5E1',
+            radius: '10px',
             content: [
               p([txt('02 · HIRARKI VISUAL', { bold: true, color: '#111827', fontSize: '9.5pt' })]),
               p([txt('Satu angka kunci atau satu grafik utama per slide jauh lebih kuat daripada lima paragraf padat.')]),
@@ -1046,12 +1290,14 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
         ]),
       ],
       [
-        eyebrow('PENUTUP', '#64748B'),
+        eyebrow('PENUTUP', '#64748B', 'center'),
         h1('Terima Kasih — Sesi Diskusi Terbuka', { color: '#111827' }, 'center'),
-        p(
-          [txt('Silakan ajukan pertanyaan atau tinjau lampiran data di dokumen utama.', { color: '#64748B' })],
-          'center'
-        ),
+        pillBadge('Tinjau Lampiran Data di Ruang Kerja', {
+          shape: 'pill',
+          bgColor: '#111827',
+          textColor: '#FFFFFF',
+          fontSize: '10.5pt',
+        }),
       ],
     ],
   },

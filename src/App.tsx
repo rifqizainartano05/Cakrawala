@@ -21,7 +21,7 @@ import {
   stripPageBreaksFromNodes,
 } from './components/PresentationToolbar';
 import { PresentationSlideshowModal } from './components/PresentationSlideshowModal';
-import { isDarkHexColor } from './components/SlidePreviewRenderer';
+import { SlideDecorLayer, isDarkHexColor } from './components/SlidePreviewRenderer';
 import { EditorRuler } from './components/EditorRuler';
 import { InspectorSidebar, type RightInspectorTab } from './components/InspectorSidebar';
 import { BottomPanel } from './components/BottomPanel';
@@ -2221,7 +2221,29 @@ export function App() {
     ];
     const nextSlides = [...slides.slice(0, insertIdx), newSlideNodes, ...slides.slice(insertIdx)];
     const fullDeck = joinSlidesToJson(nextSlides);
-    updateActiveDoc((d) => ({ ...d, content: fullDeck }));
+    updateActiveDoc((d) => {
+      const meta = d.presentationMeta || {};
+      const nextNames = meta.slideNames
+        ? [...meta.slideNames.slice(0, insertIdx), '', ...meta.slideNames.slice(insertIdx)]
+        : undefined;
+      const fallbackDecor = meta.decorTheme || 'none';
+      const nextDecors = meta.slideDecorThemes
+        ? [
+            ...meta.slideDecorThemes.slice(0, insertIdx),
+            fallbackDecor,
+            ...meta.slideDecorThemes.slice(insertIdx),
+          ]
+        : undefined;
+      return {
+        ...d,
+        content: fullDeck,
+        presentationMeta: {
+          ...meta,
+          ...(nextNames ? { slideNames: nextNames } : {}),
+          ...(nextDecors ? { slideDecorThemes: nextDecors } : {}),
+        },
+      };
+    });
     activeSlideIndexRef.current = insertIdx;
     setActiveSlideIndex(insertIdx);
     loadActiveSlideIntoEditor(newSlideNodes);
@@ -2240,7 +2262,32 @@ export function App() {
     const insertIdx = curIdx + 1;
     const nextSlides = [...slides.slice(0, insertIdx), clonedNodes, ...slides.slice(insertIdx)];
     const fullDeck = joinSlidesToJson(nextSlides);
-    updateActiveDoc((d) => ({ ...d, content: fullDeck }));
+    updateActiveDoc((d) => {
+      const meta = d.presentationMeta || {};
+      const nextNames = meta.slideNames
+        ? [
+            ...meta.slideNames.slice(0, insertIdx),
+            meta.slideNames[curIdx] || '',
+            ...meta.slideNames.slice(insertIdx),
+          ]
+        : undefined;
+      const nextDecors = meta.slideDecorThemes
+        ? [
+            ...meta.slideDecorThemes.slice(0, insertIdx),
+            meta.slideDecorThemes[curIdx] || meta.decorTheme || 'none',
+            ...meta.slideDecorThemes.slice(insertIdx),
+          ]
+        : undefined;
+      return {
+        ...d,
+        content: fullDeck,
+        presentationMeta: {
+          ...meta,
+          ...(nextNames ? { slideNames: nextNames } : {}),
+          ...(nextDecors ? { slideDecorThemes: nextDecors } : {}),
+        },
+      };
+    });
     activeSlideIndexRef.current = insertIdx;
     setActiveSlideIndex(insertIdx);
     loadActiveSlideIntoEditor(clonedNodes);
@@ -2275,7 +2322,27 @@ export function App() {
       }
 
       const fullDeck = joinSlidesToJson(reordered);
-      updateActiveDoc((d) => ({ ...d, content: fullDeck }));
+      const reorderSlot = <T,>(arr: T[] | undefined, fallback: T): T[] | undefined => {
+        if (!arr) return undefined;
+        const padded = Array.from({ length: slides.length }, (_, i) => arr[i] ?? fallback);
+        const [picked] = padded.splice(fromIdx, 1);
+        padded.splice(toIdx, 0, picked);
+        return padded;
+      };
+      updateActiveDoc((d) => {
+        const meta = d.presentationMeta || {};
+        const nextNames = reorderSlot(meta.slideNames, '');
+        const nextDecors = reorderSlot(meta.slideDecorThemes, meta.decorTheme || 'none');
+        return {
+          ...d,
+          content: fullDeck,
+          presentationMeta: {
+            ...meta,
+            ...(nextNames ? { slideNames: nextNames } : {}),
+            ...(nextDecors ? { slideDecorThemes: nextDecors } : {}),
+          },
+        };
+      });
       activeSlideIndexRef.current = nextActive;
       setActiveSlideIndex(nextActive);
       loadActiveSlideIntoEditor(reordered[nextActive]);
@@ -2296,7 +2363,15 @@ export function App() {
           { type: 'paragraph', content: [{ type: 'text', text: 'Klik untuk menulis materi slide...' }] },
         ];
         const fullDeck = joinSlidesToJson([blankSlide]);
-        updateActiveDoc((d) => ({ ...d, content: fullDeck }));
+        updateActiveDoc((d) => ({
+          ...d,
+          content: fullDeck,
+          presentationMeta: {
+            ...(d.presentationMeta || {}),
+            slideNames: undefined,
+            slideDecorThemes: undefined,
+          },
+        }));
         activeSlideIndexRef.current = 0;
         setActiveSlideIndex(0);
         loadActiveSlideIntoEditor(blankSlide);
@@ -2308,13 +2383,58 @@ export function App() {
       const cur = activeSlideIndexRef.current;
       const nextActive = targetIdx < cur ? cur - 1 : Math.min(cur, remaining.length - 1);
       const fullDeck = joinSlidesToJson(remaining);
-      updateActiveDoc((d) => ({ ...d, content: fullDeck }));
+      updateActiveDoc((d) => {
+        const meta = d.presentationMeta || {};
+        const nextNames = meta.slideNames
+          ? Array.from({ length: slides.length }, (_, i) => meta.slideNames?.[i] || '').filter(
+              (_, i) => i !== targetIdx
+            )
+          : undefined;
+        const fallbackDecor = meta.decorTheme || 'none';
+        const nextDecors = meta.slideDecorThemes
+          ? Array.from(
+              { length: slides.length },
+              (_, i) => meta.slideDecorThemes?.[i] || fallbackDecor
+            ).filter((_, i) => i !== targetIdx)
+          : undefined;
+        return {
+          ...d,
+          content: fullDeck,
+          presentationMeta: {
+            ...meta,
+            ...(nextNames ? { slideNames: nextNames } : {}),
+            ...(nextDecors ? { slideDecorThemes: nextDecors } : {}),
+          },
+        };
+      });
       activeSlideIndexRef.current = nextActive;
       setActiveSlideIndex(nextActive);
       loadActiveSlideIntoEditor(remaining[nextActive]);
       notify(`Slide ${targetIdx + 1} dihapus`);
     },
     [mode, commitCurrentSlideAndGetDeck, updateActiveDoc, loadActiveSlideIntoEditor, notify]
+  );
+
+  const handleRenameSlide = useCallback(
+    (targetIdx: number, nextName: string) => {
+      if (mode !== 'editing' || activeDocRef.current.docKind !== 'presentation') return;
+      updateActiveDoc((d) => {
+        const meta = d.presentationMeta || {};
+        const total = splitSlidesFromJson(d.content).length;
+        const nextNames = Array.from({ length: total }, (_, i) => meta.slideNames?.[i] || '');
+        if (targetIdx >= 0 && targetIdx < nextNames.length) {
+          nextNames[targetIdx] = nextName;
+        }
+        return {
+          ...d,
+          presentationMeta: {
+            ...meta,
+            slideNames: nextNames,
+          },
+        };
+      });
+    },
+    [mode, updateActiveDoc]
   );
 
   const handlePptApplyLayout = useCallback(
@@ -2393,12 +2513,15 @@ export function App() {
           ...(d.presentationMeta || {}),
           aspectRatio: tpl.aspectRatio,
           transition: tpl.transition,
+          decorTheme: tpl.decorTheme,
+          slideDecorThemes: undefined,
+          slideNames: undefined,
         },
       }));
       activeSlideIndexRef.current = 0;
       setActiveSlideIndex(0);
       loadActiveSlideIntoEditor(clonedSlides[0] || [{ type: 'paragraph' }]);
-      notify(`Template "${tpl.name}" diterapkan (${clonedSlides.length} slide)`);
+      notify(`Template "${tpl.name}" diterapkan (${clonedSlides.length} halaman)`);
     },
     [editor, mode, recordPageSetupHistory, updateActiveDoc, loadActiveSlideIntoEditor, notify]
   );
@@ -2417,11 +2540,24 @@ export function App() {
         pageColor: tpl.pageColor,
       };
       recordPageSetupHistory(activeDocRef.current.pageSetup, nextPageSetup);
-      updateActiveDoc((d) => ({
-        ...d,
-        content: fullDeck,
-        pageSetup: nextPageSetup,
-      }));
+      updateActiveDoc((d) => {
+        const meta = d.presentationMeta || {};
+        const fallbackDecor = meta.decorTheme || 'none';
+        const nextDecors = Array.from(
+          { length: slides.length },
+          (_, i) => meta.slideDecorThemes?.[i] || fallbackDecor
+        );
+        nextDecors[curIdx] = tpl.decorTheme;
+        return {
+          ...d,
+          content: fullDeck,
+          pageSetup: nextPageSetup,
+          presentationMeta: {
+            ...meta,
+            slideDecorThemes: nextDecors,
+          },
+        };
+      });
       loadActiveSlideIntoEditor(chosenSlide);
       notify(`Desain "${tpl.name}" diterapkan ke Slide ${curIdx + 1}`);
     },
@@ -3741,11 +3877,15 @@ export function App() {
               presentationContent={liveFullDocContent}
               aspectRatio={activeDoc.presentationMeta?.aspectRatio || '16:9'}
               pageColor={activeDoc.pageSetup.pageColor}
+              decorTheme={activeDoc.presentationMeta?.decorTheme}
+              slideDecorThemes={activeDoc.presentationMeta?.slideDecorThemes}
+              slideNames={activeDoc.presentationMeta?.slideNames}
               activeSlideIndex={activeSlideIndex}
               onSelectSlide={handleSelectSlide}
               onAddSlide={handleAddSlide}
               onMoveSlide={handleMoveSlide}
               onDeleteSlide={handleDeleteSlide}
+              onRenameSlide={handleRenameSlide}
             />
             {leftSidebarOpen && (
               <div
@@ -4129,16 +4269,27 @@ export function App() {
                           {Array.from({ length: isPresentation ? 1 : Math.max(1, measuredPageCount) }, (_, idx) => {
                             const topPx = idx * (paperMinHeightPx + 20);
                             return (
-                              <div
-                                key={idx}
-                                data-page-number={idx + 1}
-                                style={{
-                                  top: `${topPx}px`,
-                                  height: `${paperMinHeightPx}px`,
-                                  backgroundColor: activeDoc.pageSetup.pageColor || '#FFFFFF',
-                                }}
-                                className="page-sheet-card absolute left-0 w-full rounded-none border border-[var(--ide-border-strong)] shadow-none"
-                              />
+                                <div
+                                  key={idx}
+                                  data-page-number={idx + 1}
+                                  style={{
+                                    top: `${topPx}px`,
+                                    height: `${paperMinHeightPx}px`,
+                                    backgroundColor: activeDoc.pageSetup.pageColor || '#FFFFFF',
+                                  }}
+                                  className="page-sheet-card absolute left-0 w-full overflow-hidden rounded-none border border-[var(--ide-border-strong)] shadow-none"
+                                >
+                                  {isPresentation && idx === 0 && (
+                                    <SlideDecorLayer
+                                      decorTheme={
+                                        activeDoc.presentationMeta?.slideDecorThemes?.[
+                                          activeSlideIndex
+                                        ] ?? activeDoc.presentationMeta?.decorTheme
+                                      }
+                                      slideIndex={activeSlideIndex}
+                                    />
+                                  )}
+                                </div>
                             );
                           })}
                         </div>
@@ -4218,6 +4369,9 @@ export function App() {
                 content={liveFullDocContent}
                 aspectRatio={activeDoc.presentationMeta?.aspectRatio || '16:9'}
                 pageColor={activeDoc.pageSetup.pageColor}
+                decorTheme={activeDoc.presentationMeta?.decorTheme}
+                slideDecorThemes={activeDoc.presentationMeta?.slideDecorThemes}
+                slideNames={activeDoc.presentationMeta?.slideNames}
                 activeSlideIndex={activeSlideIndex}
                 canEdit={mode === 'editing'}
                 outline={outline}
@@ -4677,6 +4831,8 @@ export function App() {
         pageColor={activeDoc.pageSetup.pageColor || '#FFFFFF'}
         aspectRatio={activeDoc.presentationMeta?.aspectRatio || '16:9'}
         transition={activeDoc.presentationMeta?.transition || 'fade'}
+        decorTheme={activeDoc.presentationMeta?.decorTheme}
+        slideDecorThemes={activeDoc.presentationMeta?.slideDecorThemes}
         onClose={() => setSlideshowOpen(false)}
       />
 

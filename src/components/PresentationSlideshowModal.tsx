@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { splitSlidesFromJson } from './PresentationToolbar';
-import { isDarkHexColor, renderMiniBlocks } from './SlidePreviewRenderer';
+import { SlideDecorLayer, isDarkHexColor, renderMiniBlocks } from './SlidePreviewRenderer';
+import type { SlideDecorTheme } from '../types/document';
 
 interface PresentationSlideshowModalProps {
   isOpen: boolean;
@@ -11,6 +12,8 @@ interface PresentationSlideshowModalProps {
   pageColor: string;
   aspectRatio?: '16:9' | '4:3';
   transition?: 'none' | 'fade' | 'slide';
+  decorTheme?: SlideDecorTheme;
+  slideDecorThemes?: SlideDecorTheme[];
   onClose: () => void;
 }
 
@@ -21,6 +24,8 @@ export const PresentationSlideshowModal: React.FC<PresentationSlideshowModalProp
   pageColor,
   aspectRatio = '16:9',
   transition = 'fade',
+  decorTheme = 'none',
+  slideDecorThemes,
   onClose,
 }) => {
   const [slideIdx, setSlideIdx] = useState(0);
@@ -81,11 +86,17 @@ export const PresentationSlideshowModal: React.FC<PresentationSlideshowModalProp
           color: isDarkSlide ? '#F8FAFC' : '#111827',
           aspectRatio: aspectRatio === '4:3' ? '4 / 3' : '16 / 9',
         }}
-        className={`w-full max-w-5xl overflow-auto rounded-md p-12 shadow-2xl ${
+        className={`relative w-full max-w-5xl overflow-auto rounded-md p-12 shadow-2xl ${
           transition === 'fade' ? 'animate-fadeIn' : ''
         }`}
       >
-        {currentNodes.length > 0 ? renderMiniBlocks(currentNodes, isDarkSlide) : null}
+        <SlideDecorLayer
+          decorTheme={slideDecorThemes?.[slideIdx] ?? decorTheme}
+          slideIndex={slideIdx}
+        />
+        <div className="relative z-10">
+          {currentNodes.length > 0 ? renderMiniBlocks(currentNodes, isDarkSlide) : null}
+        </div>
       </div>
 
       <div className="mt-4 flex items-center gap-3">
