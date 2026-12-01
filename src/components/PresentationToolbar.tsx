@@ -37,6 +37,7 @@ import {
 } from '../constants/editor';
 import type { EditorMode, PageSetup, PresentationMeta } from '../types/document';
 import { AnimatedTableGridPicker } from './AnimatedTableGridPicker';
+import { SLIDE_TRANSITION_OPTIONS } from './SlidePreviewRenderer';
 
 interface PresentationToolbarProps {
   editor: Editor | null;
@@ -73,7 +74,6 @@ type PptMenuKey =
   | 'line'
   | 'bg'
   | 'layout'
-  | 'theme'
   | 'transition'
   | 'font'
   | 'size'
@@ -166,14 +166,6 @@ export const PresentationToolbar: React.FC<PresentationToolbarProps> = ({
           : { widthIn: 10, heightIn: 7.5, unit: 'in' },
     });
   };
-
-  const slideThemes = [
-    { label: 'Terang Minimal', bg: '#FFFFFF', swatch: '#FFFFFF' },
-    { label: 'Kertas Hangat', bg: '#FAF8F5', swatch: '#FAF8F5' },
-    { label: 'Biru Lembut', bg: '#F8FAFC', swatch: '#F8FAFC' },
-    { label: 'Slate Modern', bg: '#1E293B', swatch: '#1E293B' },
-    { label: 'Midnight Navy', bg: '#0F172A', swatch: '#0F172A' },
-  ];
 
   return (
     <div
@@ -571,38 +563,6 @@ export const PresentationToolbar: React.FC<PresentationToolbarProps> = ({
           <button
             type="button"
             disabled={!canEdit}
-            onClick={() => toggle('theme')}
-            title="Tema slide"
-            className={btnCls(openMenu === 'theme', !canEdit)}
-          >
-            <span>Tema</span>
-          </button>
-          {openMenu === 'theme' && (
-            <div className="absolute left-0 top-full z-50 mt-1 w-44 rounded-md border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] py-1 shadow-xl">
-              {slideThemes.map((th) => (
-                <button
-                  key={th.label}
-                  type="button"
-                  onClick={() => {
-                    onUpdatePageSetup({ ...pageSetup, pageColor: th.bg });
-                    setOpenMenu(null);
-                  }}
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[11.5px] text-[var(--ide-text)] hover:bg-[var(--ide-bg-hover)]"
-                >
-                  <span className="h-3.5 w-3.5 rounded border border-[var(--ide-border-strong)]" style={{ backgroundColor: th.swatch }} />
-                  <span>{th.label}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {divider}
-
-        <div className="relative">
-          <button
-            type="button"
-            disabled={!canEdit}
             onClick={() => toggle('transition')}
             title="Transisi slide"
             className={btnCls(openMenu === 'transition', !canEdit)}
@@ -610,14 +570,8 @@ export const PresentationToolbar: React.FC<PresentationToolbarProps> = ({
             <span>Transisi</span>
           </button>
           {openMenu === 'transition' && (
-            <div className="absolute left-0 top-full z-50 mt-1 w-40 rounded-md border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] py-1 shadow-xl">
-              {(
-                [
-                  { id: 'none', label: 'Tanpa Animasi' },
-                  { id: 'fade', label: 'Fade' },
-                  { id: 'slide', label: 'Slide' },
-                ] as const
-              ).map((tr) => (
+            <div className="absolute left-0 top-full z-50 mt-1 w-48 rounded-md border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] py-1 shadow-xl">
+              {SLIDE_TRANSITION_OPTIONS.map((tr) => (
                 <button
                   key={tr.id}
                   type="button"

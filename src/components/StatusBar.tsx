@@ -36,7 +36,7 @@ interface StatusBarProps {
 export const StatusBar: React.FC<StatusBarProps> = ({
   isWelcomeActive,
   docKind = 'document',
-  aspectRatio = '16:9',
+  aspectRatio: _aspectRatio = '16:9',
   slideCount,
   stats,
   pageSetup,
@@ -85,34 +85,23 @@ export const StatusBar: React.FC<StatusBarProps> = ({
           </button>
         )}
 
-        {!isWelcomeActive && (
+        {!isWelcomeActive && docKind !== 'presentation' && (
           <>
-            {docKind === 'presentation' && <span className="h-3 w-px bg-[var(--ide-border)]" />}
             <button
               type="button"
               onClick={onTogglePageless}
-              title={
-                docKind === 'presentation'
-                  ? `Rasio Slide ${aspectRatio}`
-                  : 'Toggle Paged / Pageless layout'
-              }
+              title="Toggle Paged / Pageless layout"
               className="inline-flex h-full items-center gap-1 px-2.5 transition hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
             >
-              {docKind === 'presentation' ? (
-                <Presentation className="h-3 w-3 text-[var(--ide-text-muted)]" />
-              ) : (
-                <FileText className="h-3 w-3 text-[var(--ide-text-muted)]" />
-              )}
+              <FileText className="h-3 w-3 text-[var(--ide-text-muted)]" />
               <span className="font-mono text-[10.5px]">
-                {docKind === 'presentation'
-                  ? `Slides ${aspectRatio}`
-                  : pageSetup.pageless
-                    ? 'Pageless'
-                    : `${resolvePaperDimensions(pageSetup).label}${
-                        pageSetup.paperSize === 'custom'
-                          ? ` (${resolvePaperDimensions(pageSetup).sublabel})`
-                          : ''
-                      }`}
+                {pageSetup.pageless
+                  ? 'Pageless'
+                  : `${resolvePaperDimensions(pageSetup).label}${
+                      pageSetup.paperSize === 'custom'
+                        ? ` (${resolvePaperDimensions(pageSetup).sublabel})`
+                        : ''
+                    }`}
               </span>
             </button>
 
@@ -129,39 +118,43 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       <div className="flex h-full items-center gap-1">
         {!isWelcomeActive && (
           <>
-            <button
-              type="button"
-              onClick={onOpenWordCount}
-              title="Click for detailed document statistics (Ctrl+Shift+C)"
-              className="h-full px-2 font-mono text-[10.5px] tabular-nums transition hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
-            >
-              {stats.words.toLocaleString()}w · {stats.characters.toLocaleString()}c ·{' '}
-              {stats.readingTimeMinutes}m
-            </button>
+            {docKind !== 'presentation' && (
+              <>
+                <button
+                  type="button"
+                  onClick={onOpenWordCount}
+                  title="Click for detailed document statistics (Ctrl+Shift+C)"
+                  className="h-full px-2 font-mono text-[10.5px] tabular-nums transition hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
+                >
+                  {stats.words.toLocaleString()}w · {stats.characters.toLocaleString()}c ·{' '}
+                  {stats.readingTimeMinutes}m
+                </button>
 
-            <button
-              type="button"
-              onClick={onToggleSpellcheck}
-              title="Toggle native spellcheck"
-              className={`hidden h-full items-center gap-1 px-2 font-mono text-[10.5px] transition hover:bg-[var(--ide-bg-hover)] sm:inline-flex ${
-                spellcheck ? 'text-[var(--ide-text-secondary)]' : 'text-[var(--ide-text-muted)]'
-              }`}
-            >
-              <SpellCheck className="h-3 w-3" />
-              <span>{spellcheck ? 'Spell' : 'Spell Off'}</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={onToggleSpellcheck}
+                  title="Toggle native spellcheck"
+                  className={`hidden h-full items-center gap-1 px-2 font-mono text-[10.5px] transition hover:bg-[var(--ide-bg-hover)] sm:inline-flex ${
+                    spellcheck ? 'text-[var(--ide-text-secondary)]' : 'text-[var(--ide-text-muted)]'
+                  }`}
+                >
+                  <SpellCheck className="h-3 w-3" />
+                  <span>{spellcheck ? 'Spell' : 'Spell Off'}</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={onToggleRuler}
-              title="Toggle horizontal ruler"
-              className={`hidden h-full items-center gap-1 px-2 font-mono text-[10.5px] transition hover:bg-[var(--ide-bg-hover)] lg:inline-flex ${
-                showRuler ? 'text-[var(--ide-text-secondary)]' : 'text-[var(--ide-text-muted)]'
-              }`}
-            >
-              <Ruler className="h-3 w-3" />
-              <span>Ruler</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={onToggleRuler}
+                  title="Toggle horizontal ruler"
+                  className={`hidden h-full items-center gap-1 px-2 font-mono text-[10.5px] transition hover:bg-[var(--ide-bg-hover)] lg:inline-flex ${
+                    showRuler ? 'text-[var(--ide-text-secondary)]' : 'text-[var(--ide-text-muted)]'
+                  }`}
+                >
+                  <Ruler className="h-3 w-3" />
+                  <span>Ruler</span>
+                </button>
+              </>
+            )}
 
             <div className="flex h-full items-center gap-1 pl-1">
               <button

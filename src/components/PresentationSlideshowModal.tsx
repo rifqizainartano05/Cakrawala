@@ -2,8 +2,13 @@ import React, { useEffect, useState } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { splitSlidesFromJson } from './PresentationToolbar';
-import { SlideDecorLayer, isDarkHexColor, renderMiniBlocks } from './SlidePreviewRenderer';
-import type { SlideDecorTheme } from '../types/document';
+import {
+  SlideDecorLayer,
+  getSlideTransitionMeta,
+  isDarkHexColor,
+  renderMiniBlocks,
+} from './SlidePreviewRenderer';
+import type { SlideDecorTheme, SlideTransitionEffect } from '../types/document';
 
 interface PresentationSlideshowModalProps {
   isOpen: boolean;
@@ -11,7 +16,8 @@ interface PresentationSlideshowModalProps {
   content: JSONContent;
   pageColor: string;
   aspectRatio?: '16:9' | '4:3';
-  transition?: 'none' | 'fade' | 'slide';
+  transition?: SlideTransitionEffect;
+  slideTransitions?: SlideTransitionEffect[];
   decorTheme?: SlideDecorTheme;
   slideDecorThemes?: SlideDecorTheme[];
   onClose: () => void;
@@ -24,6 +30,7 @@ export const PresentationSlideshowModal: React.FC<PresentationSlideshowModalProp
   pageColor,
   aspectRatio = '16:9',
   transition = 'fade',
+  slideTransitions,
   decorTheme = 'none',
   slideDecorThemes,
   onClose,
@@ -57,6 +64,8 @@ export const PresentationSlideshowModal: React.FC<PresentationSlideshowModalProp
 
   const isDarkSlide = isDarkHexColor(pageColor);
   const currentNodes = slides[slideIdx] || [];
+  const activeEffect = slideTransitions?.[slideIdx] ?? transition;
+  const activeAnimMeta = getSlideTransitionMeta(activeEffect);
 
   return (
     <div
@@ -66,6 +75,11 @@ export const PresentationSlideshowModal: React.FC<PresentationSlideshowModalProp
       <div className="mb-3 flex w-full max-w-5xl items-center justify-between text-xs text-slate-300">
         <span className="font-medium">{title}</span>
         <div className="flex items-center gap-3">
+          {activeEffect !== 'none' && (
+            <span className="rounded bg-white/10 px-2 py-0.5 font-mono text-[10px] text-slate-200">
+              {activeAnimMeta.label}
+            </span>
+          )}
           <span className="font-mono">
             Slide {slideIdx + 1} / {slides.length}
           </span>
@@ -80,21 +94,19 @@ export const PresentationSlideshowModal: React.FC<PresentationSlideshowModalProp
       </div>
 
       <div
-        key={slideIdx}
+        key={`${slideIdx}-${activeEffect}`}
         style={{
           backgroundColor: pageColor || '#FFFFFF',
           color: isDarkSlide ? '#F8FAFC' : '#111827',
           aspectRatio: aspectRatio === '4:3' ? '4 / 3' : '16 / 9',
         }}
-        className={`relative w-full max-w-5xl overflow-auto rounded-md p-12 shadow-2xl ${
-          transition === 'fade' ? 'animate-fadeIn' : ''
-        }`}
+        className={`relative flex w-full max-w-5xl flex-col justify-start overflow-auto rounded-md p-12 shadow-2xl ${activeAnimMeta.animClass}`}
       >
         <SlideDecorLayer
           decorTheme={slideDecorThemes?.[slideIdx] ?? decorTheme}
           slideIndex={slideIdx}
         />
-        <div className="relative z-10">
+        <div className="relative z-10 my-auto w-full">
           {currentNodes.length > 0 ? renderMiniBlocks(currentNodes, isDarkSlide) : null}
         </div>
       </div>

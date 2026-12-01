@@ -192,9 +192,20 @@ export type SlideDecorTheme =
   | 'monograph-ivory'
   | 'swiss-minimal';
 
+export type SlideTransitionEffect =
+  | 'none'
+  | 'fade'
+  | 'slide'
+  | 'flash'
+  | 'zoom'
+  | 'flip'
+  | 'wipe'
+  | 'bounce';
+
 export interface PresentationMeta {
   aspectRatio?: '16:9' | '4:3';
-  transition?: 'none' | 'fade' | 'slide';
+  transition?: SlideTransitionEffect;
+  slideTransitions?: SlideTransitionEffect[];
   decorTheme?: SlideDecorTheme;
   slideDecorThemes?: SlideDecorTheme[];
   slideNames?: string[];

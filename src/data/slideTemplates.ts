@@ -335,6 +335,11 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
             ],
           },
         ]),
+        calloutBox(
+          'Fokus Penelitian Semester Ini',
+          'Mengintegrasikan observasi lapangan dengan kerangka teoretis mutakhir untuk menghasilkan simpulan yang dapat direplikasi.',
+          'info'
+        ),
       ],
       [
         eyebrow('BAGIAN 02 · KERANGKA ANALISIS', '#0B4F9E'),
@@ -348,6 +353,13 @@ export const SLIDE_DESIGN_TEMPLATES: SlideDesignTemplate[] = [
           ],
           { headerBg: '#0B4F9E', headerText: '#FFFFFF' }
         ),
+        pillBadge('Validitas & Reliabilitas Data Diuji pada Signifikansi α = 0,05', {
+          shape: 'outline-pill',
+          bgColor: '#EFF6FF',
+          borderColor: '#0B4F9E',
+          textColor: '#0B4F9E',
+          fontSize: '10pt',
+        }),
       ],
       [
         eyebrow('BAGIAN 03 · PENUTUP', '#0B4F9E', 'center'),

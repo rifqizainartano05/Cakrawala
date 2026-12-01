@@ -73,6 +73,8 @@ import type {
   PageSetup,
   PresentationMeta,
   ShareSettings,
+  SlideDecorTheme,
+  SlideTransitionEffect,
   SpreadsheetCellStyle,
   SpreadsheetData,
   UserProfile,
@@ -2226,12 +2228,20 @@ export function App() {
       const nextNames = meta.slideNames
         ? [...meta.slideNames.slice(0, insertIdx), '', ...meta.slideNames.slice(insertIdx)]
         : undefined;
-      const fallbackDecor = meta.decorTheme || 'none';
+      const fallbackDecor: SlideDecorTheme = meta.decorTheme || 'none';
       const nextDecors = meta.slideDecorThemes
         ? [
             ...meta.slideDecorThemes.slice(0, insertIdx),
             fallbackDecor,
             ...meta.slideDecorThemes.slice(insertIdx),
+          ]
+        : undefined;
+      const fallbackTrans: SlideTransitionEffect = meta.transition || 'fade';
+      const nextTransitions = meta.slideTransitions
+        ? [
+            ...meta.slideTransitions.slice(0, insertIdx),
+            fallbackTrans,
+            ...meta.slideTransitions.slice(insertIdx),
           ]
         : undefined;
       return {
@@ -2241,6 +2251,7 @@ export function App() {
           ...meta,
           ...(nextNames ? { slideNames: nextNames } : {}),
           ...(nextDecors ? { slideDecorThemes: nextDecors } : {}),
+          ...(nextTransitions ? { slideTransitions: nextTransitions } : {}),
         },
       };
     });
@@ -2278,6 +2289,13 @@ export function App() {
             ...meta.slideDecorThemes.slice(insertIdx),
           ]
         : undefined;
+      const nextTransitions = meta.slideTransitions
+        ? [
+            ...meta.slideTransitions.slice(0, insertIdx),
+            meta.slideTransitions[curIdx] || meta.transition || 'fade',
+            ...meta.slideTransitions.slice(insertIdx),
+          ]
+        : undefined;
       return {
         ...d,
         content: fullDeck,
@@ -2285,6 +2303,7 @@ export function App() {
           ...meta,
           ...(nextNames ? { slideNames: nextNames } : {}),
           ...(nextDecors ? { slideDecorThemes: nextDecors } : {}),
+          ...(nextTransitions ? { slideTransitions: nextTransitions } : {}),
         },
       };
     });
@@ -2333,6 +2352,7 @@ export function App() {
         const meta = d.presentationMeta || {};
         const nextNames = reorderSlot(meta.slideNames, '');
         const nextDecors = reorderSlot(meta.slideDecorThemes, meta.decorTheme || 'none');
+        const nextTransitions = reorderSlot(meta.slideTransitions, meta.transition || 'fade');
         return {
           ...d,
           content: fullDeck,
@@ -2340,6 +2360,7 @@ export function App() {
             ...meta,
             ...(nextNames ? { slideNames: nextNames } : {}),
             ...(nextDecors ? { slideDecorThemes: nextDecors } : {}),
+            ...(nextTransitions ? { slideTransitions: nextTransitions } : {}),
           },
         };
       });
@@ -2370,6 +2391,7 @@ export function App() {
             ...(d.presentationMeta || {}),
             slideNames: undefined,
             slideDecorThemes: undefined,
+            slideTransitions: undefined,
           },
         }));
         activeSlideIndexRef.current = 0;
@@ -2385,18 +2407,15 @@ export function App() {
       const fullDeck = joinSlidesToJson(remaining);
       updateActiveDoc((d) => {
         const meta = d.presentationMeta || {};
-        const nextNames = meta.slideNames
-          ? Array.from({ length: slides.length }, (_, i) => meta.slideNames?.[i] || '').filter(
-              (_, i) => i !== targetIdx
-            )
-          : undefined;
-        const fallbackDecor = meta.decorTheme || 'none';
-        const nextDecors = meta.slideDecorThemes
-          ? Array.from(
-              { length: slides.length },
-              (_, i) => meta.slideDecorThemes?.[i] || fallbackDecor
-            ).filter((_, i) => i !== targetIdx)
-          : undefined;
+        const removeSlot = <T,>(arr: T[] | undefined, fallback: T): T[] | undefined =>
+          arr
+            ? Array.from({ length: slides.length }, (_, i) => arr[i] ?? fallback).filter(
+                (_, i) => i !== targetIdx
+              )
+            : undefined;
+        const nextNames = removeSlot(meta.slideNames, '');
+        const nextDecors = removeSlot(meta.slideDecorThemes, meta.decorTheme || 'none');
+        const nextTransitions = removeSlot(meta.slideTransitions, meta.transition || 'fade');
         return {
           ...d,
           content: fullDeck,
@@ -2404,6 +2423,7 @@ export function App() {
             ...meta,
             ...(nextNames ? { slideNames: nextNames } : {}),
             ...(nextDecors ? { slideDecorThemes: nextDecors } : {}),
+            ...(nextTransitions ? { slideTransitions: nextTransitions } : {}),
           },
         };
       });
@@ -2435,6 +2455,34 @@ export function App() {
       });
     },
     [mode, updateActiveDoc]
+  );
+
+  const handleChangeSlideTransition = useCallback(
+    (targetIdx: number, effect: SlideTransitionEffect) => {
+      if (mode !== 'editing' || activeDocRef.current.docKind !== 'presentation') return;
+      updateActiveDoc((d) => {
+        const meta = d.presentationMeta || {};
+        const total = splitSlidesFromJson(d.content).length;
+        const fallbackTrans: SlideTransitionEffect = meta.transition || 'fade';
+        const nextTransitions = Array.from(
+          { length: total },
+          (_, i) => meta.slideTransitions?.[i] || fallbackTrans
+        );
+        if (targetIdx >= 0 && targetIdx < nextTransitions.length) {
+          nextTransitions[targetIdx] = effect;
+        }
+        return {
+          ...d,
+          presentationMeta: {
+            ...meta,
+            transition: targetIdx === activeSlideIndexRef.current ? effect : meta.transition,
+            slideTransitions: nextTransitions,
+          },
+        };
+      });
+      notify(`Transisi Slide ${targetIdx + 1} diperbarui`);
+    },
+    [mode, updateActiveDoc, notify]
   );
 
   const handlePptApplyLayout = useCallback(
@@ -2499,6 +2547,8 @@ export function App() {
         pageColor: tpl.pageColor,
         paperSize: 'custom',
         orientation: 'landscape',
+        marginPreset: 'custom',
+        margins: { top: 0.5, right: 0.56, bottom: 0.5, left: 0.56 },
         customSize:
           tpl.aspectRatio === '16:9'
             ? { widthIn: 10, heightIn: 5.625, unit: 'in' }
@@ -2515,6 +2565,7 @@ export function App() {
           transition: tpl.transition,
           decorTheme: tpl.decorTheme,
           slideDecorThemes: undefined,
+          slideTransitions: undefined,
           slideNames: undefined,
         },
       }));
@@ -3007,10 +3058,24 @@ export function App() {
   const scale = effectiveScale;
   const paperWidthPx = Math.round(basePaperWidth * scale);
   const paperMinHeightPx = activeDoc.pageSetup.pageless ? 680 : Math.round(basePaperHeight * scale);
-  const padTop = effectivePadTopPx;
-  const padRight = isSpreadsheet ? 0 : Math.round(activeDoc.pageSetup.margins.right * 96 * scale);
-  const padBottom = effectivePadBottomPx;
-  const padLeft = isSpreadsheet ? 0 : Math.round(activeDoc.pageSetup.margins.left * 96 * scale);
+  const padTop =
+    isPresentation && activeDoc.pageSetup.marginPreset !== 'custom'
+      ? Math.round(48 * scale)
+      : effectivePadTopPx;
+  const padRight = isSpreadsheet
+    ? 0
+    : isPresentation && activeDoc.pageSetup.marginPreset !== 'custom'
+      ? Math.round(54 * scale)
+      : Math.round(activeDoc.pageSetup.margins.right * 96 * scale);
+  const padBottom =
+    isPresentation && activeDoc.pageSetup.marginPreset !== 'custom'
+      ? Math.round(48 * scale)
+      : effectivePadBottomPx;
+  const padLeft = isSpreadsheet
+    ? 0
+    : isPresentation && activeDoc.pageSetup.marginPreset !== 'custom'
+      ? Math.round(54 * scale)
+      : Math.round(activeDoc.pageSetup.margins.left * 96 * scale);
   const printWIn = oriented.widthIn;
   const printHIn = oriented.heightIn;
   const activeSlideCount = isPresentation ? splitSlidesFromJson(liveFullDocContent).length : undefined;
@@ -3880,12 +3945,15 @@ export function App() {
               decorTheme={activeDoc.presentationMeta?.decorTheme}
               slideDecorThemes={activeDoc.presentationMeta?.slideDecorThemes}
               slideNames={activeDoc.presentationMeta?.slideNames}
+              defaultTransition={activeDoc.presentationMeta?.transition}
+              slideTransitions={activeDoc.presentationMeta?.slideTransitions}
               activeSlideIndex={activeSlideIndex}
               onSelectSlide={handleSelectSlide}
               onAddSlide={handleAddSlide}
               onMoveSlide={handleMoveSlide}
               onDeleteSlide={handleDeleteSlide}
               onRenameSlide={handleRenameSlide}
+              onChangeSlideTransition={handleChangeSlideTransition}
             />
             {leftSidebarOpen && (
               <div
@@ -4213,7 +4281,11 @@ export function App() {
                               setBandOptionsOpen(false);
                             }
                           }}
-                          className="cakrawala-editor relative z-10 flex-1"
+                          className={
+                            isPresentation
+                              ? 'cakrawala-editor relative z-10 my-auto w-full'
+                              : 'cakrawala-editor relative z-10 flex-1'
+                          }
                           style={{
                             fontSize: `${11 * scale}pt`,
                           }}
@@ -4336,7 +4408,11 @@ export function App() {
                               setBandOptionsOpen(false);
                             }
                           }}
-                          className="cakrawala-editor relative z-10 flex-1"
+                          className={
+                            isPresentation
+                              ? 'cakrawala-editor relative z-10 my-auto w-full'
+                              : 'cakrawala-editor relative z-10 flex-1'
+                          }
                           style={{
                             fontSize: `${11 * scale}pt`,
                           }}
@@ -4831,6 +4907,7 @@ export function App() {
         pageColor={activeDoc.pageSetup.pageColor || '#FFFFFF'}
         aspectRatio={activeDoc.presentationMeta?.aspectRatio || '16:9'}
         transition={activeDoc.presentationMeta?.transition || 'fade'}
+        slideTransitions={activeDoc.presentationMeta?.slideTransitions}
         decorTheme={activeDoc.presentationMeta?.decorTheme}
         slideDecorThemes={activeDoc.presentationMeta?.slideDecorThemes}
         onClose={() => setSlideshowOpen(false)}

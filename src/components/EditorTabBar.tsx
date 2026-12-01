@@ -255,7 +255,7 @@ export const EditorTabBar: React.FC<EditorTabBarProps> = ({
               {activeDoc.title}
             </button>
 
-            {outline.length > 0 && (
+            {outline.length > 0 && activeDoc.docKind !== 'presentation' && (
               <>
                 <ChevronRight className="h-3 w-3 shrink-0 opacity-60" />
                 <div ref={dropdownRef} className="relative min-w-0">
@@ -306,19 +306,21 @@ export const EditorTabBar: React.FC<EditorTabBarProps> = ({
           </div>
 
           <div className="hidden items-center gap-2 font-mono text-[10.5px] sm:flex">
-            <button
-              type="button"
-              onClick={onOpenPageSetup}
-              disabled={!canEdit}
-              className="rounded px-1.5 py-0.5 transition hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)] disabled:hover:bg-transparent"
-            >
-              {activeDoc.docKind === 'presentation'
-                ? `Slides ${activeDoc.presentationMeta?.aspectRatio || '16:9'}`
-                : activeDoc.pageSetup.pageless
-                  ? 'Pageless'
-                  : `${paperDims.label} · ${activeDoc.pageSetup.orientation}`}
-            </button>
-            <span className="opacity-40">|</span>
+            {activeDoc.docKind !== 'presentation' && (
+              <>
+                <button
+                  type="button"
+                  onClick={onOpenPageSetup}
+                  disabled={!canEdit}
+                  className="rounded px-1.5 py-0.5 transition hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)] disabled:hover:bg-transparent"
+                >
+                  {activeDoc.pageSetup.pageless
+                    ? 'Pageless'
+                    : `${paperDims.label} · ${activeDoc.pageSetup.orientation}`}
+                </button>
+                <span className="opacity-40">|</span>
+              </>
+            )}
             <span>{zoom}%</span>
           </div>
         </div>

@@ -29,12 +29,18 @@ import type {
   DocumentTemplate,
   HeadingOutlineItem,
   SlideDecorTheme,
+  SlideTransitionEffect,
 } from '../types/document';
 import { searchAcrossDocuments } from '../utils/documentDiagnostics';
 import { computeDocumentStats, formatRelativeTime } from '../utils/storage';
 import type { ActivityView } from './ActivityBar';
 import { splitSlidesFromJson } from './PresentationToolbar';
-import { SlideMiniature, extractSlideTitle } from './SlidePreviewRenderer';
+import {
+  SLIDE_TRANSITION_OPTIONS,
+  SlideMiniature,
+  extractSlideTitle,
+  getSlideTransitionMeta,
+} from './SlidePreviewRenderer';
 
 export const WELCOME_TAB_ID = '__welcome__';
 
@@ -71,12 +77,15 @@ interface PrimarySidebarProps {
   decorTheme?: SlideDecorTheme;
   slideDecorThemes?: SlideDecorTheme[];
   slideNames?: string[];
+  defaultTransition?: SlideTransitionEffect;
+  slideTransitions?: SlideTransitionEffect[];
   activeSlideIndex?: number;
   onSelectSlide?: (slideIndex: number) => void;
   onAddSlide?: () => void;
   onMoveSlide?: (fromIndex: number, toIndex: number) => void;
   onDeleteSlide?: (slideIndex: number) => void;
   onRenameSlide?: (slideIndex: number, nextName: string) => void;
+  onChangeSlideTransition?: (slideIndex: number, effect: SlideTransitionEffect) => void;
 }
 
 function highlightMatch(text: string, query: string): React.ReactNode {
@@ -141,36 +150,47 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
   decorTheme = 'none',
   slideDecorThemes,
   slideNames,
+  defaultTransition = 'fade',
+  slideTransitions,
   activeSlideIndex = 0,
   onSelectSlide,
   onAddSlide,
   onMoveSlide,
   onDeleteSlide,
   onRenameSlide,
+  onChangeSlideTransition,
 }) => {
   const [docFilter, setDocFilter] = useState<'all' | 'starred' | 'trash'>('all');
   const [explorerSearch, setExplorerSearch] = useState('');
   const [globalQuery, setGlobalQuery] = useState('');
-  const [explorerSubMode, setExplorerSubMode] = useState<'slides' | 'files'>('slides');
   const [slideDragIdx, setSlideDragIdx] = useState<number | null>(null);
   const [slideDragOverIdx, setSlideDragOverIdx] = useState<number | null>(null);
   const [editingSlideIdx, setEditingSlideIdx] = useState<number | null>(null);
   const [editingSlideName, setEditingSlideName] = useState('');
+  const [transitionPickerIdx, setTransitionPickerIdx] = useState<number | null>(null);
+  const [previewAnim, setPreviewAnim] = useState<{ idx: number; animClass: string; tick: number } | null>(null);
 
   const isPresentationWorkspace =
     activeDocKind === 'presentation' && activeTabId !== WELCOME_TAB_ID;
 
   useEffect(() => {
-    if (isPresentationWorkspace) {
-      setExplorerSubMode('slides');
-    }
     setEditingSlideIdx(null);
+    setTransitionPickerIdx(null);
   }, [activeDocId, isPresentationWorkspace]);
 
   const commitSlideRename = () => {
     if (editingSlideIdx === null) return;
     onRenameSlide?.(editingSlideIdx, editingSlideName.trim());
     setEditingSlideIdx(null);
+  };
+
+  const triggerSlideAnimPreview = (idx: number, effect: SlideTransitionEffect) => {
+    const meta = getSlideTransitionMeta(effect);
+    if (!meta.animClass) {
+      setPreviewAnim(null);
+      return;
+    }
+    setPreviewAnim({ idx, animClass: meta.animClass, tick: Date.now() });
   };
 
   const slides = useMemo(() => {
@@ -208,9 +228,11 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
 
   if (!isOpen) return null;
 
-  const showSlideFilmstrip = isPresentationWorkspace && explorerSubMode === 'slides';
+  const showSlideFilmstrip = isPresentationWorkspace;
   const showExplorerSlides = activeView === 'explorer' && showSlideFilmstrip;
   const slideThumbW = Math.max(148, width - 34);
+  const activeSlideEffect = slideTransitions?.[activeSlideIndex] ?? defaultTransition;
+  const activeTransitionMeta = getSlideTransitionMeta(activeSlideEffect);
 
   const viewTitles: Record<ActivityView, string> = {
     explorer: showSlideFilmstrip ? 'SLIDES' : 'WORKSPACE DOCS',
@@ -278,207 +300,282 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
       {/* View 1: Explorer (Vertical Slide Sorter in Presentation mode, File list otherwise) */}
       {activeView === 'explorer' && (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {isPresentationWorkspace && (
-            <div className="border-b border-[var(--ide-border)] px-2.5 py-1.5">
-              <div className="grid grid-cols-2 gap-0.5 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5 text-[10.5px] font-medium">
-                <button
-                  type="button"
-                  data-testid="left-panel-mode-slides"
-                  onClick={() => setExplorerSubMode('slides')}
-                  className={`rounded-[3px] py-0.5 transition ${
-                    explorerSubMode === 'slides'
-                      ? 'bg-[var(--ide-bg-active)] text-[var(--ide-accent)]'
-                      : 'text-[var(--ide-text-muted)] hover:text-[var(--ide-text)]'
-                  }`}
-                >
-                  Slide ({slides.length})
-                </button>
-                <button
-                  type="button"
-                  data-testid="left-panel-mode-files"
-                  onClick={() => setExplorerSubMode('files')}
-                  className={`rounded-[3px] py-0.5 transition ${
-                    explorerSubMode === 'files'
-                      ? 'bg-[var(--ide-bg-active)] text-[var(--ide-accent)]'
-                      : 'text-[var(--ide-text-muted)] hover:text-[var(--ide-text)]'
-                  }`}
-                >
-                  File Docs
-                </button>
-              </div>
-            </div>
-          )}
-
           {showSlideFilmstrip ? (
-            <div
-              data-testid="left-slide-navigator"
-              className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2.5 space-y-2.5"
-            >
-              {slides.map((slideNodes, idx) => {
-                const customName = slideNames?.[idx]?.trim();
-                const titleText = customName || extractSlideTitle(slideNodes);
-                const isEditingName = editingSlideIdx === idx;
-                const isCurrent = idx === activeSlideIndex;
-                const isDropTarget =
-                  slideDragOverIdx === idx && slideDragIdx !== null && slideDragIdx !== idx;
-                return (
-                  <div
-                    key={`left-slide-${idx}`}
-                    role="button"
-                    tabIndex={0}
-                    draggable={canEdit && slides.length > 1 && !isEditingName}
-                    data-testid={`left-panel-slide-${idx + 1}`}
-                    onClick={() => onSelectSlide?.(idx)}
-                    onKeyDown={(e) => {
-                      if (isEditingName) return;
-                      if (e.key === 'Enter' || e.key === ' ') {
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <div
+                data-testid="left-slide-navigator"
+                className="flex min-h-0 flex-1 flex-col space-y-2.5 overflow-y-auto p-2.5"
+              >
+                {slides.map((slideNodes, idx) => {
+                  const customName = slideNames?.[idx]?.trim();
+                  const titleText = customName || extractSlideTitle(slideNodes);
+                  const isEditingName = editingSlideIdx === idx;
+                  const isCurrent = idx === activeSlideIndex;
+                  const isDropTarget =
+                    slideDragOverIdx === idx && slideDragIdx !== null && slideDragIdx !== idx;
+                  const cardTransition = slideTransitions?.[idx] ?? defaultTransition;
+                  const cardTrMeta = getSlideTransitionMeta(cardTransition);
+                  const isPreviewingThis = previewAnim?.idx === idx;
+                  return (
+                    <div
+                      key={`left-slide-${idx}`}
+                      role="button"
+                      tabIndex={0}
+                      draggable={canEdit && slides.length > 1 && !isEditingName}
+                      data-testid={`left-panel-slide-${idx + 1}`}
+                      onClick={() => onSelectSlide?.(idx)}
+                      onKeyDown={(e) => {
+                        if (isEditingName) return;
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSelectSlide?.(idx);
+                        }
+                      }}
+                      onDragStart={(e) => {
+                        if (!canEdit || slides.length <= 1 || isEditingName) return;
+                        setSlideDragIdx(idx);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', String(idx));
+                      }}
+                      onDragOver={(e) => {
+                        if (slideDragIdx === null || slideDragIdx === idx) return;
                         e.preventDefault();
-                        onSelectSlide?.(idx);
-                      }
-                    }}
-                    onDragStart={(e) => {
-                      if (!canEdit || slides.length <= 1 || isEditingName) return;
-                      setSlideDragIdx(idx);
-                      e.dataTransfer.effectAllowed = 'move';
-                      e.dataTransfer.setData('text/plain', String(idx));
-                    }}
-                    onDragOver={(e) => {
-                      if (slideDragIdx === null || slideDragIdx === idx) return;
-                      e.preventDefault();
-                      e.dataTransfer.dropEffect = 'move';
-                      setSlideDragOverIdx(idx);
-                    }}
-                    onDragLeave={() => {
-                      if (slideDragOverIdx === idx) setSlideDragOverIdx(null);
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const raw = e.dataTransfer.getData('text/plain');
-                      const from = slideDragIdx !== null ? slideDragIdx : Number(raw);
-                      setSlideDragIdx(null);
-                      setSlideDragOverIdx(null);
-                      if (!Number.isNaN(from) && from !== idx) {
-                        onMoveSlide?.(from, idx);
-                      }
-                    }}
-                    onDragEnd={() => {
-                      setSlideDragIdx(null);
-                      setSlideDragOverIdx(null);
-                    }}
-                    className={`group flex shrink-0 cursor-pointer flex-col overflow-hidden rounded-[6px] border text-left transition ${
-                      isDropTarget
-                        ? 'border-amber-400 ring-2 ring-amber-400'
-                        : isCurrent
-                          ? 'border-[var(--ide-accent)] ring-2 ring-[var(--ide-accent)]/70'
-                          : 'border-[var(--ide-border)] hover:border-[var(--ide-accent)]/70'
-                    }`}
-                  >
-                    <div className="flex justify-center bg-[var(--ide-bg-desk)]/40 p-1">
-                      <div className="overflow-hidden border border-[var(--ide-border-strong)]">
-                        <SlideMiniature
-                          nodes={slideNodes}
-                          aspectRatio={aspectRatio}
-                          pageColor={pageColor}
-                          decorTheme={slideDecorThemes?.[idx] ?? decorTheme}
-                          slideIndex={idx}
-                          thumbWidth={slideThumbW}
-                          paddingCss="44px 64px"
-                        />
+                        e.dataTransfer.dropEffect = 'move';
+                        setSlideDragOverIdx(idx);
+                      }}
+                      onDragLeave={() => {
+                        if (slideDragOverIdx === idx) setSlideDragOverIdx(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const raw = e.dataTransfer.getData('text/plain');
+                        const from = slideDragIdx !== null ? slideDragIdx : Number(raw);
+                        setSlideDragIdx(null);
+                        setSlideDragOverIdx(null);
+                        if (!Number.isNaN(from) && from !== idx) {
+                          onMoveSlide?.(from, idx);
+                        }
+                      }}
+                      onDragEnd={() => {
+                        setSlideDragIdx(null);
+                        setSlideDragOverIdx(null);
+                      }}
+                      className={`group flex shrink-0 cursor-pointer flex-col overflow-hidden rounded-[6px] border text-left transition ${
+                        isDropTarget
+                          ? 'border-amber-400 ring-2 ring-amber-400'
+                          : isCurrent
+                            ? 'border-[var(--ide-accent)] ring-2 ring-[var(--ide-accent)]/70'
+                            : 'border-[var(--ide-border)] hover:border-[var(--ide-accent)]/70'
+                      }`}
+                    >
+                      <div className="relative flex justify-center bg-[var(--ide-bg-desk)]/40 p-1">
+                        <div
+                          key={`mini-wrap-${idx}-${isPreviewingThis ? previewAnim.tick : 0}`}
+                          className={`overflow-hidden border border-[var(--ide-border-strong)] ${
+                            isPreviewingThis ? previewAnim.animClass : ''
+                          }`}
+                        >
+                          <SlideMiniature
+                            nodes={slideNodes}
+                            aspectRatio={aspectRatio}
+                            pageColor={pageColor}
+                            decorTheme={slideDecorThemes?.[idx] ?? decorTheme}
+                            slideIndex={idx}
+                            thumbWidth={slideThumbW}
+                            paddingCss="48px 54px"
+                          />
+                        </div>
+
+                        {/* Subtle Pro Transition Effect Trigger inside Slide Card */}
+                        {canEdit && (
+                          <button
+                            type="button"
+                            data-testid={`left-panel-slide-${idx + 1}-transition-btn`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectSlide?.(idx);
+                              setTransitionPickerIdx((prev) => (prev === idx ? null : idx));
+                            }}
+                            title={`Atur transisi Slide ${idx + 1} (${cardTrMeta.label})`}
+                            className={`absolute right-2 bottom-2 inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold shadow-sm backdrop-blur-sm transition ${
+                              transitionPickerIdx === idx
+                                ? 'bg-[var(--ide-accent)] text-white'
+                                : cardTransition !== 'none'
+                                  ? 'border border-white/15 bg-slate-900/75 text-white hover:bg-[var(--ide-accent)]'
+                                  : 'border border-white/10 bg-slate-900/55 text-slate-300 opacity-0 group-hover:opacity-100 hover:bg-[var(--ide-accent)] hover:text-white'
+                            }`}
+                          >
+                            <Sparkles className="h-2.5 w-2.5" />
+                            <span>{cardTrMeta.badge}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex w-full items-center justify-between gap-1 border-t border-[var(--ide-border)] bg-[var(--ide-bg-panel)] px-2 py-1 text-[10.5px]">
+                        <span className="shrink-0 font-mono font-semibold text-[var(--ide-accent)]">
+                          {idx + 1}
+                        </span>
+                        {isEditingName ? (
+                          <input
+                            autoFocus
+                            type="text"
+                            data-testid={`left-panel-slide-${idx + 1}-name-input`}
+                            value={editingSlideName}
+                            onChange={(e) => setEditingSlideName(e.target.value)}
+                            onClick={(e) => e.stopPropagation()}
+                            onDoubleClick={(e) => e.stopPropagation()}
+                            onBlur={commitSlideRename}
+                            onKeyDown={(e) => {
+                              e.stopPropagation();
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                commitSlideRename();
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                setEditingSlideIdx(null);
+                              }
+                            }}
+                            className="min-w-0 flex-1 rounded border border-[var(--ide-accent)] bg-[var(--ide-bg-input)] px-1 py-0 text-[10.5px] text-[var(--ide-text)] outline-none"
+                          />
+                        ) : (
+                          <span
+                            data-testid={`left-panel-slide-${idx + 1}-name`}
+                            onDoubleClick={(e) => {
+                              if (!canEdit) return;
+                              e.stopPropagation();
+                              setEditingSlideIdx(idx);
+                              setEditingSlideName(slideNames?.[idx] || titleText);
+                            }}
+                            title={canEdit ? 'Klik 2x untuk ubah nama slide' : titleText}
+                            className="min-w-0 flex-1 cursor-text truncate text-[var(--ide-text-secondary)]"
+                          >
+                            {titleText}
+                          </span>
+                        )}
+                        {canEdit && (
+                          <div
+                            className="flex shrink-0 items-center gap-0.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              type="button"
+                              data-testid={`left-panel-slide-${idx + 1}-move-up`}
+                              disabled={idx === 0}
+                              onClick={() => onMoveSlide?.(idx, idx - 1)}
+                              title="Geser slide ke atas"
+                              className="rounded p-0.5 text-[var(--ide-text-secondary)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)] disabled:opacity-25 disabled:hover:bg-transparent"
+                            >
+                              <ChevronUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`left-panel-slide-${idx + 1}-move-down`}
+                              disabled={idx >= slides.length - 1}
+                              onClick={() => onMoveSlide?.(idx, idx + 1)}
+                              title="Geser slide ke bawah"
+                              className="rounded p-0.5 text-[var(--ide-text-secondary)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)] disabled:opacity-25 disabled:hover:bg-transparent"
+                            >
+                              <ChevronDown className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`left-panel-slide-${idx + 1}-delete`}
+                              onClick={() => onDeleteSlide?.(idx)}
+                              title={slides.length > 1 ? 'Hapus slide ini' : 'Kosongkan isi slide'}
+                              className="rounded p-0.5 text-[var(--ide-text-muted)] hover:bg-red-500/15 hover:text-red-400"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     </div>
+                  );
+                })}
+              </div>
 
-                    <div className="flex w-full items-center justify-between gap-1 border-t border-[var(--ide-border)] bg-[var(--ide-bg-panel)] px-2 py-1 text-[10.5px]">
-                      <span className="shrink-0 font-mono font-semibold text-[var(--ide-accent)]">
-                        {idx + 1}
-                      </span>
-                      {isEditingName ? (
-                        <input
-                          autoFocus
-                          type="text"
-                          data-testid={`left-panel-slide-${idx + 1}-name-input`}
-                          value={editingSlideName}
-                          onChange={(e) => setEditingSlideName(e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                          onDoubleClick={(e) => e.stopPropagation()}
-                          onBlur={commitSlideRename}
-                          onKeyDown={(e) => {
-                            e.stopPropagation();
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              commitSlideRename();
-                            } else if (e.key === 'Escape') {
-                              e.preventDefault();
-                              setEditingSlideIdx(null);
-                            }
-                          }}
-                          className="min-w-0 flex-1 rounded border border-[var(--ide-accent)] bg-[var(--ide-bg-input)] px-1 py-0 text-[10.5px] text-[var(--ide-text)] outline-none"
-                        />
-                      ) : (
-                        <span
-                          data-testid={`left-panel-slide-${idx + 1}-name`}
-                          onDoubleClick={(e) => {
-                            if (!canEdit) return;
-                            e.stopPropagation();
-                            setEditingSlideIdx(idx);
-                            setEditingSlideName(slideNames?.[idx] || titleText);
-                          }}
-                          title={canEdit ? 'Klik 2x untuk ubah nama slide' : titleText}
-                          className="min-w-0 flex-1 cursor-text truncate text-[var(--ide-text-secondary)]"
-                        >
-                          {titleText}
+              {/* Pro Transition Drawer + 50/50 Split Action Bar ("Transisi" | "+ Slide Baru") */}
+              {canEdit && (
+                <div className="shrink-0 border-t border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] p-2">
+                  {transitionPickerIdx !== null && (
+                    <div
+                      data-testid="left-panel-transition-studio"
+                      className="mb-2 rounded-[6px] border border-[var(--ide-border-strong)] bg-[var(--ide-bg-elevated)] p-2 shadow-lg"
+                    >
+                      <div className="mb-1.5 flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold tracking-wider text-[var(--ide-text-secondary)] uppercase">
+                          <Sparkles className="h-3 w-3 text-[var(--ide-accent)]" />
+                          Transisi Slide {transitionPickerIdx + 1}
                         </span>
-                      )}
-                      {canEdit && (
-                        <div
-                          className="flex shrink-0 items-center gap-0.5"
-                          onClick={(e) => e.stopPropagation()}
+                        <button
+                          type="button"
+                          onClick={() => setTransitionPickerIdx(null)}
+                          className="rounded p-0.5 text-[var(--ide-text-muted)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
                         >
-                          <button
-                            type="button"
-                            data-testid={`left-panel-slide-${idx + 1}-move-up`}
-                            disabled={idx === 0}
-                            onClick={() => onMoveSlide?.(idx, idx - 1)}
-                            title="Geser slide ke atas"
-                            className="rounded p-0.5 text-[var(--ide-text-secondary)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)] disabled:opacity-25 disabled:hover:bg-transparent"
-                          >
-                            <ChevronUp className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            data-testid={`left-panel-slide-${idx + 1}-move-down`}
-                            disabled={idx >= slides.length - 1}
-                            onClick={() => onMoveSlide?.(idx, idx + 1)}
-                            title="Geser slide ke bawah"
-                            className="rounded p-0.5 text-[var(--ide-text-secondary)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)] disabled:opacity-25 disabled:hover:bg-transparent"
-                          >
-                            <ChevronDown className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            data-testid={`left-panel-slide-${idx + 1}-delete`}
-                            onClick={() => onDeleteSlide?.(idx)}
-                            title={slides.length > 1 ? 'Hapus slide ini' : 'Kosongkan isi slide'}
-                            className="rounded p-0.5 text-[var(--ide-text-muted)] hover:bg-red-500/15 hover:text-red-400"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
-                      )}
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {SLIDE_TRANSITION_OPTIONS.map((opt) => {
+                          const targetEff =
+                            slideTransitions?.[transitionPickerIdx] ?? defaultTransition;
+                          const isSelected = targetEff === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              data-testid={`left-panel-trans-opt-${opt.id}`}
+                              onClick={() => {
+                                onChangeSlideTransition?.(transitionPickerIdx, opt.id);
+                                triggerSlideAnimPreview(transitionPickerIdx, opt.id);
+                              }}
+                              className={`rounded-[4px] border px-2 py-1 text-left text-[10.5px] font-medium transition ${
+                                isSelected
+                                  ? 'border-[var(--ide-accent)] bg-[var(--ide-bg-active)] text-[var(--ide-accent)]'
+                                  : 'border-[var(--ide-border)] bg-[var(--ide-bg-input)] text-[var(--ide-text-secondary)] hover:border-[var(--ide-accent)]/60 hover:text-[var(--ide-text)]'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  )}
 
-              {canEdit && onAddSlide && (
-                <button
-                  type="button"
-                  data-testid="left-panel-add-slide-btn"
-                  onClick={onAddSlide}
-                  className="flex w-full shrink-0 items-center justify-center gap-1.5 rounded-[6px] border border-dashed border-[var(--ide-border-strong)] bg-[var(--ide-bg-input)]/40 py-2 text-[11px] font-medium text-[var(--ide-text-secondary)] transition hover:border-[var(--ide-accent)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-accent)]"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Tambah Slide Baru</span>
-                </button>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="left-panel-transition-btn"
+                      onClick={() =>
+                        setTransitionPickerIdx((prev) =>
+                          prev !== null ? null : activeSlideIndex
+                        )
+                      }
+                      title="Pilih efek transisi profesional per slide (Kedip, Fade, Zoom, Flip, Tirai)"
+                      className={`flex items-center justify-center gap-1 rounded-[6px] border py-1.5 text-[11px] font-medium transition ${
+                        transitionPickerIdx !== null
+                          ? 'border-[var(--ide-accent)] bg-[var(--ide-bg-active)] text-[var(--ide-accent)]'
+                          : 'border-[var(--ide-border-strong)] bg-[var(--ide-bg-input)] text-[var(--ide-text-secondary)] hover:border-[var(--ide-accent)] hover:text-[var(--ide-text)]'
+                      }`}
+                    >
+                      <Sparkles className="h-3 w-3 text-[var(--ide-accent)]" />
+                      <span className="truncate">{activeTransitionMeta.badge}</span>
+                    </button>
+
+                    {onAddSlide && (
+                      <button
+                        type="button"
+                        data-testid="left-panel-add-slide-btn"
+                        onClick={onAddSlide}
+                        className="flex items-center justify-center gap-1 rounded-[6px] border border-dashed border-[var(--ide-border-strong)] bg-[var(--ide-bg-input)]/40 py-1.5 text-[11px] font-medium text-[var(--ide-text-secondary)] transition hover:border-[var(--ide-accent)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-accent)]"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Slide Baru</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
           ) : (

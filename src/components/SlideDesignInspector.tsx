@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Check, ChevronDown, Layers, LayoutTemplate, Search, Sliders, X } from 'lucide-react';
+import { ChevronDown, Layers, LayoutTemplate, Search, Sliders, X } from 'lucide-react';
 import {
-  CURATED_SLIDE_SWATCHES,
   SLIDE_DESIGN_TEMPLATES,
   SLIDE_TEMPLATE_CATEGORIES,
   type SlideDesignTemplate,
@@ -38,10 +37,6 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
   const [previewSlideMap, setPreviewSlideMap] = useState<Record<string, number>>({});
 
   const ratio = doc.presentationMeta?.aspectRatio || '16:9';
-  const transition = doc.presentationMeta?.transition || 'fade';
-  const currentBg = (doc.pageSetup.pageColor || '#FFFFFF').toUpperCase();
-  const activeSwatchLabel =
-    CURATED_SLIDE_SWATCHES.find((s) => s.value.toUpperCase() === currentBg)?.label || currentBg;
 
   const filteredTemplates = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -116,80 +111,6 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
                 {item.label}
               </button>
             ))}
-          </div>
-        </div>
-
-        {/* Slide Transition */}
-        <div>
-          <label className="mb-1 block text-[10.5px] text-[var(--ide-text-secondary)]">
-            Transisi Putar (Play)
-          </label>
-          <div className="grid grid-cols-3 gap-1 rounded border border-[var(--ide-border)] bg-[var(--ide-bg-input)] p-0.5">
-            {(
-              [
-                { id: 'none', label: 'Tanpa' },
-                { id: 'fade', label: 'Fade' },
-                { id: 'slide', label: 'Slide' },
-              ] as const
-            ).map((tr) => (
-              <button
-                key={tr.id}
-                type="button"
-                disabled={!canEdit}
-                onClick={() =>
-                  onUpdatePresentationMeta?.({
-                    ...(doc.presentationMeta || {}),
-                    transition: tr.id,
-                  })
-                }
-                className={`rounded-[3px] py-1 text-[10.5px] font-medium transition ${
-                  transition === tr.id
-                    ? 'bg-[var(--ide-bg-active)] text-[var(--ide-accent)]'
-                    : 'text-[var(--ide-text-muted)] hover:text-[var(--ide-text)]'
-                }`}
-              >
-                {tr.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Curated Canvas Swatches */}
-        <div>
-          <div className="mb-1.5 flex items-center justify-between text-[10.5px] text-[var(--ide-text-secondary)]">
-            <span>Latar Kertas Slide</span>
-            <span className="font-mono text-[9.5px] text-[var(--ide-text-muted)]">
-              {activeSwatchLabel}
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {CURATED_SLIDE_SWATCHES.map((sw) => {
-              const isSelected = sw.value.toUpperCase() === currentBg;
-              return (
-                <button
-                  key={sw.value}
-                  type="button"
-                  disabled={!canEdit}
-                  title={sw.label}
-                  data-testid={`slide-bg-swatch-${sw.value.slice(1).toLowerCase()}`}
-                  onClick={() => onUpdatePageSetup({ ...doc.pageSetup, pageColor: sw.value })}
-                  style={{ backgroundColor: sw.value }}
-                  className={`flex h-6 w-6 items-center justify-center rounded border transition ${
-                    isSelected
-                      ? 'scale-110 border-[var(--ide-accent)] ring-2 ring-[var(--ide-accent)]/40'
-                      : 'border-[var(--ide-border-strong)] hover:scale-105'
-                  }`}
-                >
-                  {isSelected && (
-                    <Check
-                      className={`h-3 w-3 ${
-                        sw.tone === 'dark' ? 'text-white' : 'text-slate-900'
-                      }`}
-                    />
-                  )}
-                </button>
-              );
-            })}
           </div>
         </div>
       </div>
