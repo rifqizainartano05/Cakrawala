@@ -287,8 +287,9 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
             <>
               <button
                 type="button"
+                data-testid="sidebar-new-blank-btn"
                 onClick={onNewBlank}
-                title="New Blank Document"
+                title="Buat File Baru (Dokumen / Slide / Spreadsheet)"
                 className="rounded p-1 text-[var(--ide-text-muted)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
               >
                 <FilePlus2 className="h-3.5 w-3.5" />

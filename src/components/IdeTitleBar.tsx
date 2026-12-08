@@ -9,9 +9,6 @@ import {
   Globe,
   MessageSquare,
   Moon,
-  PanelBottom,
-  PanelLeft,
-  PanelRight,
   Search,
   Star,
   Sun,
@@ -134,9 +131,7 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
   onToggleStar,
   saveState,
   showLeftSidebar,
-  onToggleLeftSidebar,
   showBottomPanel,
-  onToggleBottomPanel,
   rightPanel,
   onToggleRightPanel,
   onOpenCollaborate,
@@ -881,34 +876,6 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
             )}
 
             <div className="mx-0.5 hidden h-3.5 w-px bg-[var(--ide-border)] sm:block" />
-
-            <button
-              type="button"
-              onClick={onToggleLeftSidebar}
-              title="Toggle Primary Sidebar (Ctrl+Shift+B)"
-              className={iconBtnCls(showLeftSidebar)}
-            >
-              <PanelLeft className="h-3.5 w-3.5" />
-            </button>
-            {isPptDoc && !isWelcomeActive && (
-              <button
-                type="button"
-                data-testid="titlebar-panel-toggle-btn"
-                onClick={onToggleBottomPanel}
-                title="Toggle Panel Daftar Slide (Ctrl+J)"
-                className={iconBtnCls(showBottomPanel)}
-              >
-                <PanelBottom className="h-3.5 w-3.5" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onToggleRightPanel('inspector')}
-              title="Toggle Page Inspector Sidebar"
-              className={iconBtnCls(rightPanel === 'inspector')}
-            >
-              <PanelRight className="h-3.5 w-3.5" />
-            </button>
 
             <button
               type="button"

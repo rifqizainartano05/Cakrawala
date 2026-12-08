@@ -480,20 +480,75 @@ export interface SlideDecorLayerProps {
 type DecorPalette = {
   primary: string;
   secondary: string;
+  softTint: string;
   punchBg: string;
-  variant: 'bauhaus' | 'swiss' | 'arch' | 'botanical';
+  variant: 'bauhaus' | 'executive' | 'obsidian' | 'arch' | 'botanical' | 'swiss';
 };
 
 const DECOR_PALETTES: Record<Exclude<SlideDecorTheme, 'none'>, DecorPalette> = {
-  'bauhaus-cobalt': { primary: '#0B4FC4', secondary: '#F59E0B', punchBg: '#FFFFFF', variant: 'bauhaus' },
-  'executive-navy': { primary: '#1D4ED8', secondary: '#F97316', punchBg: '#FFFFFF', variant: 'swiss' },
-  'obsidian-grid': { primary: '#06B6D4', secondary: '#10B981', punchBg: '#0F172A', variant: 'swiss' },
-  'editorial-arch': { primary: '#B45309', secondary: '#0F766E', punchBg: '#FFFDF9', variant: 'arch' },
-  'emerald-scholar': { primary: '#047857', secondary: '#D97706', punchBg: '#FFFFFF', variant: 'bauhaus' },
-  'botanical-sage': { primary: '#15803D', secondary: '#EAB308', punchBg: '#F9FCF9', variant: 'botanical' },
-  'amber-boardroom': { primary: '#F59E0B', secondary: '#38BDF8', punchBg: '#0F172A', variant: 'arch' },
-  'monograph-ivory': { primary: '#991B1B', secondary: '#D97706', punchBg: '#FAF8F5', variant: 'arch' },
-  'swiss-minimal': { primary: '#111827', secondary: '#2563EB', punchBg: '#FFFFFF', variant: 'swiss' },
+  'bauhaus-cobalt': {
+    primary: '#0B4FC4',
+    secondary: '#F59E0B',
+    softTint: '#EFF6FF',
+    punchBg: '#FFFFFF',
+    variant: 'bauhaus',
+  },
+  'executive-navy': {
+    primary: '#1D4ED8',
+    secondary: '#F97316',
+    softTint: '#EFF6FF',
+    punchBg: '#FFFFFF',
+    variant: 'executive',
+  },
+  'obsidian-grid': {
+    primary: '#06B6D4',
+    secondary: '#10B981',
+    softTint: '#111C33',
+    punchBg: '#0F172A',
+    variant: 'obsidian',
+  },
+  'editorial-arch': {
+    primary: '#B45309',
+    secondary: '#0F766E',
+    softTint: '#F6EDE3',
+    punchBg: '#FFFDF9',
+    variant: 'arch',
+  },
+  'emerald-scholar': {
+    primary: '#047857',
+    secondary: '#D97706',
+    softTint: '#ECFDF5',
+    punchBg: '#FFFFFF',
+    variant: 'bauhaus',
+  },
+  'botanical-sage': {
+    primary: '#15803D',
+    secondary: '#EAB308',
+    softTint: '#EAF4EA',
+    punchBg: '#F9FCF9',
+    variant: 'botanical',
+  },
+  'amber-boardroom': {
+    primary: '#F59E0B',
+    secondary: '#38BDF8',
+    softTint: '#172136',
+    punchBg: '#0F172A',
+    variant: 'executive',
+  },
+  'monograph-ivory': {
+    primary: '#991B1B',
+    secondary: '#D97706',
+    softTint: '#F4EAE6',
+    punchBg: '#FAF8F5',
+    variant: 'arch',
+  },
+  'swiss-minimal': {
+    primary: '#111827',
+    secondary: '#2563EB',
+    softTint: '#F1F5F9',
+    punchBg: '#FFFFFF',
+    variant: 'swiss',
+  },
 };
 
 export const SlideDecorLayer: React.FC<SlideDecorLayerProps> = ({
@@ -505,7 +560,7 @@ export const SlideDecorLayer: React.FC<SlideDecorLayerProps> = ({
   const pal = DECOR_PALETTES[decorTheme];
   if (!pal) return null;
 
-  const { primary, secondary, punchBg, variant } = pal;
+  const { primary, secondary, softTint, punchBg, variant } = pal;
   const isCover = slideIndex === 0;
   const isClosing = totalSlides > 1 && slideIndex === totalSlides - 1;
   const contentVariant = slideIndex % 3;
@@ -517,100 +572,216 @@ export const SlideDecorLayer: React.FC<SlideDecorLayerProps> = ({
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 h-full w-full select-none"
     >
-      {isCover ? (
+      {/* 1. EXECUTIVE (Diagonal Ribbons & Structural Bars — Corporate & Boardroom) */}
+      {variant === 'executive' && (
         <>
-          {/* TOP-LEFT BAUHAUS CORNER COMPOSITION (PDF Page 1) */}
-          <path d="M 38 14 L 45 34 L 65 41 L 45 48 L 38 68 L 31 48 L 11 41 L 31 34 Z" fill={secondary} />
-          <path d="M 80 24 A 24 24 0 0 1 128 24 Z" fill={secondary} />
-          <path d="M 84 54 A 20 20 0 0 1 124 54 Z" fill={primary} />
-          {variant === 'swiss' ? (
+          <rect x="0" y="0" width="960" height="5" fill={primary} />
+          <rect x="0" y="0" width="220" height="5" fill={secondary} />
+          {isCover ? (
             <>
-              <rect x="0" y="74" width="66" height="66" rx="14" fill={primary} />
-              <circle cx="24" cy="108" r="9" fill={punchBg} />
-              <rect x="74" y="66" width="64" height="72" rx="14" fill={secondary} />
+              <rect x="0" y="5" width="10" height="535" fill={primary} />
+              <path d="M 790 5 L 960 5 L 960 155 Z" fill={softTint} />
+              <path d="M 885 5 L 960 5 L 960 80 Z" fill={secondary} opacity="0.9" />
+              <rect x="862" y="486" width="98" height="54" fill={softTint} />
+              <rect x="920" y="502" width="22" height="22" rx="4" fill={primary} />
+            </>
+          ) : isClosing ? (
+            <>
+              <path d="M 0 5 L 155 5 L 0 155 Z" fill={softTint} />
+              <path d="M 0 5 L 75 5 L 0 80 Z" fill={secondary} />
+              <path d="M 820 540 L 960 400 L 960 540 Z" fill={softTint} />
+              <circle cx="924" cy="504" r="14" fill={primary} />
             </>
           ) : (
             <>
+              <path d="M 835 5 L 960 5 L 960 120 Z" fill={softTint} />
+              <path d="M 902 5 L 960 5 L 960 62 Z" fill={secondary} />
+              <rect x="48" y="514" width="76" height="3" fill={primary} />
+              <rect x="132" y="514" width="24" height="3" fill={secondary} />
+            </>
+          )}
+        </>
+      )}
+
+      {/* 2. OBSIDIAN (Precision Blueprint Corner Brackets & Edge Vector Trace) */}
+      {variant === 'obsidian' && (
+        <>
+          <rect x="16" y="16" width="928" height="508" fill="none" stroke="#1E293B" strokeWidth="1.25" />
+          <path d="M 16 48 L 16 16 L 48 16" fill="none" stroke={primary} strokeWidth="2.5" />
+          <path d="M 912 16 L 944 16 L 944 48" fill="none" stroke={secondary} strokeWidth="2.5" />
+          <path d="M 16 492 L 16 524 L 48 524" fill="none" stroke={secondary} strokeWidth="2.5" />
+          <path d="M 912 524 L 944 524 L 944 492" fill="none" stroke={primary} strokeWidth="2.5" />
+          {isCover ? (
+            <>
+              <circle cx="912" cy="48" r="7" fill={primary} />
+              <circle cx="888" cy="48" r="5" fill={secondary} opacity="0.8" />
+              <line x1="846" y1="48" x2="882" y2="48" stroke="#334155" strokeWidth="1.5" />
+              <rect x="28" y="484" width="42" height="6" rx="3" fill={primary} />
+              <rect x="76" y="484" width="16" height="6" rx="3" fill={secondary} />
+            </>
+          ) : (
+            <>
+              <rect x="866" y="28" width="54" height="10" rx="5" fill={softTint} stroke={primary} strokeWidth="1" />
+              <circle cx="876" cy="33" r="3" fill={secondary} />
+              <circle cx="892" cy="33" r="3" fill={primary} />
+              <circle cx="908" cy="33" r="3" fill="#334155" />
+            </>
+          )}
+        </>
+      )}
+
+      {/* 3. ARCH (Editorial Sweeping Rounded Arches & Classic Masthead Rules) */}
+      {variant === 'arch' && (
+        <>
+          <rect x="0" y="0" width="960" height="4" fill={primary} />
+          <rect x="20" y="20" width="920" height="500" fill="none" stroke={softTint} strokeWidth="1.5" />
+          {isCover ? (
+            <>
+              <path d="M 960 0 L 960 150 A 150 150 0 0 1 810 0 Z" fill={softTint} />
+              <path d="M 960 0 L 960 88 A 88 88 0 0 1 872 0 Z" fill={primary} opacity="0.88" />
+              <circle cx="852" cy="84" r="10" fill={secondary} />
+              <path d="M 0 540 L 0 410 A 130 130 0 0 1 130 540 Z" fill={softTint} />
+              <path d="M 0 540 L 0 468 A 72 72 0 0 1 72 540 Z" fill={secondary} opacity="0.85" />
+            </>
+          ) : isClosing ? (
+            <>
+              <path d="M 0 0 L 145 0 A 145 145 0 0 1 0 145 Z" fill={softTint} />
+              <path d="M 0 0 L 82 0 A 82 82 0 0 1 0 82 Z" fill={primary} />
+              <path d="M 960 540 L 815 540 A 145 145 0 0 1 960 395 Z" fill={softTint} />
+              <circle cx="922" cy="502" r="14" fill={secondary} />
+            </>
+          ) : (
+            <>
+              <path d="M 852 4 L 960 4 L 960 112 A 108 108 0 0 1 852 4 Z" fill={softTint} />
+              <circle cx="924" cy="42" r="18" fill={primary} />
+              <circle cx="892" cy="64" r="8" fill={secondary} />
+              <rect x="48" y="510" width="120" height="3" fill={primary} />
+            </>
+          )}
+        </>
+      )}
+
+      {/* 4. BOTANICAL (Overlapping Leaf Petals & Warm Pill Accents) */}
+      {variant === 'botanical' && (
+        <>
+          <rect x="18" y="18" width="924" height="504" rx="14" fill="none" stroke={softTint} strokeWidth="1.75" />
+          {isCover ? (
+            <>
+              <path d="M 0 0 L 112 0 A 112 112 0 0 1 0 112 Z" fill={primary} />
+              <path d="M 52 108 A 56 56 0 0 1 108 52 A 56 56 0 0 1 52 108 Z" fill={secondary} />
+              <path d="M 960 540 L 842 540 A 118 118 0 0 1 960 422 Z" fill={softTint} />
+              <path d="M 960 540 L 890 540 A 70 70 0 0 1 960 470 Z" fill={primary} />
+              <circle cx="868" cy="496" r="12" fill={secondary} />
+            </>
+          ) : (
+            <>
+              <path d="M 854 18 A 62 62 0 0 0 916 80 L 942 80 L 942 18 Z" fill={softTint} />
+              <path d="M 876 42 A 42 42 0 0 1 918 84 A 42 42 0 0 1 876 42 Z" fill={primary} />
+              <circle cx="926" cy="40" r="9" fill={secondary} />
+            </>
+          )}
+        </>
+      )}
+
+      {/* 5. SWISS (Modular Zurich Grid Squares & Precision Crosshairs) */}
+      {variant === 'swiss' && (
+        <>
+          <rect x="0" y="0" width="960" height="4" fill={primary} />
+          <rect x="0" y="0" width="140" height="4" fill={secondary} />
+          {isCover ? (
+            <>
+              <rect x="24" y="24" width="18" height="18" fill={primary} />
+              <rect x="46" y="24" width="18" height="18" fill={secondary} />
+              <rect x="24" y="46" width="40" height="10" fill={softTint} />
+              <rect x="868" y="458" width="32" height="32" fill={softTint} />
+              <rect x="904" y="458" width="32" height="32" fill={secondary} />
+              <rect x="868" y="494" width="68" height="22" fill={primary} />
+            </>
+          ) : isClosing ? (
+            <>
+              <rect x="24" y="24" width="44" height="44" fill={secondary} />
+              <rect x="74" y="24" width="20" height="20" fill={primary} />
+              <rect x="892" y="472" width="44" height="44" fill={primary} />
+              <rect x="868" y="496" width="20" height="20" fill={secondary} />
+            </>
+          ) : (
+            <>
+              <rect x="894" y="22" width="42" height="14" fill={primary} />
+              <rect x="872" y="22" width="16" height="14" fill={secondary} />
+              <rect x="894" y="42" width="18" height="18" fill={softTint} stroke={primary} strokeWidth="1.25" />
+              <rect x="54" y="514" width="48" height="2" fill={secondary} />
+            </>
+          )}
+        </>
+      )}
+
+      {/* 6. BAUHAUS (Signature Colorful Quarter Circles, Sparkle Stars & Eye Circle) */}
+      {variant === 'bauhaus' && (
+        <>
+          {isCover ? (
+            <>
+              <path d="M 38 14 L 45 34 L 65 41 L 45 48 L 38 68 L 31 48 L 11 41 L 31 34 Z" fill={secondary} />
+              <path d="M 80 24 A 24 24 0 0 1 128 24 Z" fill={secondary} />
+              <path d="M 84 54 A 20 20 0 0 1 124 54 Z" fill={primary} />
               <path d="M 0 70 A 68 68 0 0 1 68 138 L 0 138 Z" fill={primary} />
               <circle cx="24" cy="110" r="9" fill={punchBg} />
               <path d="M 74 64 L 138 64 L 138 92 A 54 54 0 0 1 74 138 Z" fill={secondary} />
+              <path d="M 102 84 L 106 95 L 117 99 L 106 103 L 102 114 L 98 103 L 87 99 L 98 95 Z" fill={punchBg} />
+
+              <path
+                d="M 862 396 A 54 54 0 0 0 808 450 L 808 462 L 862 462 L 862 444 A 22 22 0 0 1 884 422 L 884 396 Z"
+                fill={primary}
+              />
+              <path d="M 884 402 A 30 30 0 0 0 884 462 Z" fill={secondary} />
+              <path d="M 924 402 L 960 402 L 960 462 A 30 30 0 0 1 924 402 Z" fill={primary} />
+              <circle cx="892" cy="488" r="19" fill={primary} />
+              <path d="M 808 540 A 42 42 0 0 1 892 540 Z" fill={primary} />
+              <path d="M 812 510 A 38 38 0 0 1 888 510 Z" fill={primary} />
+              <path d="M 896 540 A 72 72 0 0 1 960 468 L 960 540 Z" fill={secondary} />
+            </>
+          ) : isClosing ? (
+            <>
+              <path d="M 0 0 L 92 0 A 92 92 0 0 1 0 92 Z" fill={secondary} />
+              <path d="M 0 26 A 64 64 0 0 1 64 90 L 0 90 Z" fill={punchBg} />
+              <path d="M 0 0 L 52 0 L 52 126 A 76 76 0 0 1 0 126 Z" fill={secondary} opacity="0.92" />
+              <circle cx="88" cy="54" r="18" fill={primary} />
+              <path d="M 118 0 L 160 0 A 42 42 0 0 1 118 42 Z" fill={primary} />
+              <path d="M 118 48 L 160 48 A 42 42 0 0 1 118 90 Z" fill={primary} />
+              <path d="M 16 142 A 54 54 0 0 0 108 102 L 154 102 A 84 84 0 0 1 16 176 Z" fill={primary} />
+
+              <path d="M 960 400 L 960 474 L 892 474 A 68 68 0 0 1 960 400 Z" fill={secondary} />
+              <path d="M 928 430 L 933 442 L 945 447 L 933 452 L 928 464 L 923 452 L 911 447 L 923 442 Z" fill={punchBg} />
+              <path d="M 896 482 A 32 32 0 0 0 960 482 Z" fill={primary} />
+              <path d="M 900 518 A 28 28 0 0 0 956 518 Z" fill={secondary} />
+            </>
+          ) : contentVariant === 1 ? (
+            <>
+              <path d="M 800 44 A 64 64 0 0 0 736 108 L 774 108 A 26 26 0 0 1 800 82 Z" fill={primary} />
+              <circle cx="814" cy="120" r="18" fill={primary} />
+              <path d="M 818 44 A 32 32 0 0 0 818 108 Z" fill={secondary} />
+              <path d="M 858 44 L 898 44 A 34 34 0 0 1 858 106 Z" fill={primary} />
+              <path d="M 736 142 A 36 36 0 0 1 808 142 Z" fill={primary} />
+              <path d="M 736 184 A 36 36 0 0 1 808 184 Z" fill={primary} />
+              <path d="M 816 190 A 78 78 0 0 0 894 112 L 860 112 A 44 44 0 0 1 816 156 Z" fill={secondary} />
+            </>
+          ) : contentVariant === 2 ? (
+            <>
+              <circle cx="912" cy="54" r="42" fill={secondary} />
+              <circle cx="912" cy="54" r="20" fill={punchBg} />
+              <path d="M 912 106 L 926 146 L 960 160 L 926 174 L 912 214 L 898 174 L 864 160 L 898 146 Z" fill={primary} />
+              <circle cx="912" cy="160" r="10" fill={punchBg} />
+            </>
+          ) : (
+            <>
+              <polygon points="878,0 906,24 878,48 850,24" fill={secondary} />
+              <polygon points="934,0 960,24 934,48 908,24" fill={primary} />
+              <path d="M 852 52 A 54 54 0 0 0 960 52 Z" fill={secondary} />
+              <circle cx="906" cy="156" r="52" fill={secondary} />
+              <path d="M 854 156 A 52 52 0 0 1 958 156 A 52 52 0 0 1 906 104 Z" fill={primary} />
+              <circle cx="906" cy="156" r="30" fill={punchBg} />
+              <circle cx="906" cy="156" r="13" fill={primary} />
             </>
           )}
-          <path d="M 102 84 L 106 95 L 117 99 L 106 103 L 102 114 L 98 103 L 87 99 L 98 95 Z" fill={punchBg} />
-
-          {/* BOTTOM-RIGHT BAUHAUS CORNER COMPOSITION (PDF Page 1) */}
-          <path
-            d="M 862 396 A 54 54 0 0 0 808 450 L 808 462 L 862 462 L 862 444 A 22 22 0 0 1 884 422 L 884 396 Z"
-            fill={primary}
-          />
-          <path d="M 884 402 A 30 30 0 0 0 884 462 Z" fill={secondary} />
-          <path d="M 924 402 L 960 402 L 960 462 A 30 30 0 0 1 924 402 Z" fill={primary} />
-          <circle cx="892" cy="488" r="19" fill={primary} />
-          <path d="M 808 540 A 42 42 0 0 1 892 540 Z" fill={primary} />
-          <path d="M 812 510 A 38 38 0 0 1 888 510 Z" fill={primary} />
-          <path
-            d="M 896 540 A 72 72 0 0 1 960 468 L 960 540 Z"
-            fill={secondary}
-          />
-        </>
-      ) : isClosing ? (
-        <>
-          {/* FLIPPED CLOSING CORNER ARTWORK (PDF Page 10 - Terima Kasih) */}
-          <path
-            d="M 0 0 L 92 0 A 92 92 0 0 1 0 92 Z"
-            fill={secondary}
-          />
-          <path d="M 0 26 A 64 64 0 0 1 64 90 L 0 90 Z" fill={punchBg} />
-          <path d="M 0 0 L 52 0 L 52 126 A 76 76 0 0 1 0 126 Z" fill={secondary} opacity="0.92" />
-          <circle cx="88" cy="54" r="18" fill={primary} />
-          <path d="M 118 0 L 160 0 A 42 42 0 0 1 118 42 Z" fill={primary} />
-          <path d="M 118 48 L 160 48 A 42 42 0 0 1 118 90 Z" fill={primary} />
-          <path d="M 16 142 A 54 54 0 0 0 108 102 L 154 102 A 84 84 0 0 1 16 176 Z" fill={primary} />
-
-          {/* BOTTOM-RIGHT VERTICAL STACK (PDF Page 10) */}
-          <path d="M 960 400 L 960 474 L 892 474 A 68 68 0 0 1 960 400 Z" fill={secondary} />
-          <path d="M 928 430 L 933 442 L 945 447 L 933 452 L 928 464 L 923 452 L 911 447 L 923 442 Z" fill={punchBg} />
-          <path d="M 896 482 A 32 32 0 0 0 960 482 Z" fill={primary} />
-          <path d="M 900 518 A 28 28 0 0 0 956 518 Z" fill={secondary} />
-        </>
-      ) : contentVariant === 1 ? (
-        <>
-          {/* LAYOUT B/G TOP-RIGHT BAUHAUS CLUSTER (PDF Page 2 & Page 7) */}
-          <path
-            d="M 800 44 A 64 64 0 0 0 736 108 L 774 108 A 26 26 0 0 1 800 82 Z"
-            fill={primary}
-          />
-          <circle cx="814" cy="120" r="18" fill={primary} />
-          <path d="M 818 44 A 32 32 0 0 0 818 108 Z" fill={secondary} />
-          <path d="M 858 44 L 898 44 A 34 34 0 0 1 858 106 Z" fill={primary} />
-          <path d="M 736 142 A 36 36 0 0 1 808 142 Z" fill={primary} />
-          <path d="M 736 184 A 36 36 0 0 1 808 184 Z" fill={primary} />
-          <path
-            d="M 816 190 A 78 78 0 0 0 894 112 L 860 112 A 44 44 0 0 1 816 156 Z"
-            fill={secondary}
-          />
-        </>
-      ) : contentVariant === 2 ? (
-        <>
-          {/* LAYOUT C/E TOP-RIGHT RING + DIAMOND STAR (PDF Page 3, 5 & 8) */}
-          <circle cx="912" cy="54" r="42" fill={secondary} />
-          <circle cx="912" cy="54" r="20" fill={punchBg} />
-          <path
-            d="M 912 106 L 926 146 L 960 160 L 926 174 L 912 214 L 898 174 L 864 160 L 898 146 Z"
-            fill={primary}
-          />
-          <circle cx="912" cy="160" r="10" fill={punchBg} />
-        </>
-      ) : (
-        <>
-          {/* LAYOUT D/F/I TOP-RIGHT STACKED DIAMONDS + EYE CIRCLE (PDF Page 4, 6 & 9) */}
-          <polygon points="878,0 906,24 878,48 850,24" fill={secondary} />
-          <polygon points="934,0 960,24 934,48 908,24" fill={primary} />
-          <path d="M 852 52 A 54 54 0 0 0 960 52 Z" fill={secondary} />
-          <circle cx="906" cy="156" r="52" fill={secondary} />
-          <path d="M 854 156 A 52 52 0 0 1 958 156 A 52 52 0 0 1 906 104 Z" fill={primary} />
-          <circle cx="906" cy="156" r="30" fill={punchBg} />
-          <circle cx="906" cy="156" r="13" fill={primary} />
         </>
       )}
     </svg>

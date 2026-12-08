@@ -21,6 +21,7 @@ import {
   stripPageBreaksFromNodes,
 } from './components/PresentationToolbar';
 import { PresentationSlideshowModal } from './components/PresentationSlideshowModal';
+import { NewBlankChooserModal } from './components/NewBlankChooserModal';
 import { SlideDecorLayer, isDarkHexColor } from './components/SlidePreviewRenderer';
 import { EditorRuler } from './components/EditorRuler';
 import { InspectorSidebar, type RightInspectorTab } from './components/InspectorSidebar';
@@ -365,6 +366,7 @@ export function App() {
     focusCol: 0,
   });
   const [slideshowOpen, setSlideshowOpen] = useState(false);
+  const [newBlankChooserOpen, setNewBlankChooserOpen] = useState(false);
 
   // Comments & Format Painter
   const [pendingCommentRange, setPendingCommentRange] = useState<{
@@ -1702,7 +1704,7 @@ export function App() {
       if (e.altKey && key === 'n') {
         e.preventDefault();
         e.stopPropagation();
-        createFromTemplate(BLANK_DOCUMENT_TEMPLATE);
+        setNewBlankChooserOpen(true);
       } else if (e.shiftKey && key === 'p') {
         e.preventDefault();
         e.stopPropagation();
@@ -2695,7 +2697,7 @@ export function App() {
   }, [editor, mode, notify]);
 
   const headerActions: HeaderActionHandlers = {
-    onNewBlank: () => createFromTemplate(BLANK_DOCUMENT_TEMPLATE),
+    onNewBlank: () => setNewBlankChooserOpen(true),
     onOpenTemplates: () => setTemplatesOpen(true),
     onOpenWelcomeTab: () => activateTab(WELCOME_TAB_ID),
     onCloseActiveTab: () => handleCloseTab(activeTabId),
@@ -3945,7 +3947,7 @@ export function App() {
               onOpenSignatureBuilder={() => setBuilderModalMode('signature')}
               onSelectDoc={handleSelectDoc}
               onOpenSearchMatch={handleOpenSearchMatch}
-              onNewBlank={() => createFromTemplate(BLANK_DOCUMENT_TEMPLATE)}
+              onNewBlank={() => setNewBlankChooserOpen(true)}
               onImportFile={() => fileInputRef.current?.click()}
               onDuplicateDoc={handleDuplicateDoc}
               onToggleStarDoc={(id) =>
@@ -4018,7 +4020,7 @@ export function App() {
               focusMode={focusMode}
               onSelectTab={(tabId) => activateTab(tabId)}
               onCloseTab={handleCloseTab}
-              onNewBlank={() => createFromTemplate(BLANK_DOCUMENT_TEMPLATE)}
+              onNewBlank={() => setNewBlankChooserOpen(true)}
               onRenameDoc={(title) => {
                 if (mode !== 'editing') return;
                 const liveJson = liveFullDocContent;
@@ -4050,6 +4052,7 @@ export function App() {
               <WelcomeTabView
                 documents={documents}
                 onCreateFromTemplate={handlePickTemplate}
+                onNewBlank={() => setNewBlankChooserOpen(true)}
                 onOpenDoc={handleSelectDoc}
                 onRestoreVersionAndOpen={handleRestoreVersionAndOpen}
                 onImportFile={() => fileInputRef.current?.click()}
@@ -4949,6 +4952,12 @@ export function App() {
         decorTheme={activeDoc.presentationMeta?.decorTheme}
         slideDecorThemes={activeDoc.presentationMeta?.slideDecorThemes}
         onClose={() => setSlideshowOpen(false)}
+      />
+
+      <NewBlankChooserModal
+        isOpen={newBlankChooserOpen}
+        onClose={() => setNewBlankChooserOpen(false)}
+        onChoose={handleCreateFormat}
       />
 
       {/* Subtle Bottom Toast */}

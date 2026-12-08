@@ -204,9 +204,10 @@ export const EditorTabBar: React.FC<EditorTabBarProps> = ({
 
           <button
             type="button"
+            data-testid="tabbar-new-blank-btn"
             onClick={onNewBlank}
-            title="New Blank Document Tab (Ctrl+Alt+N)"
-            aria-label="New Blank Document Tab"
+            title="New Blank (Pilih Dokumen, Slide, atau Spreadsheet) (Ctrl+Alt+N)"
+            aria-label="New Blank"
             className="inline-flex w-8 shrink-0 items-center justify-center text-[var(--ide-text-muted)] transition hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]"
           >
             <Plus className="h-3.5 w-3.5" />

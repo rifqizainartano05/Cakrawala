@@ -14,13 +14,14 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { BLANK_DOCUMENT_TEMPLATE, DOCUMENT_TEMPLATES } from '../data/templates';
+import { DOCUMENT_TEMPLATES } from '../data/templates';
 import type { DocumentRecord, DocumentTemplate } from '../types/document';
 import { computeDocumentStats, formatRelativeTime } from '../utils/storage';
 
 interface WelcomeTabViewProps {
   documents: DocumentRecord[];
   onCreateFromTemplate: (template: DocumentTemplate) => void;
+  onNewBlank: () => void;
   onOpenDoc: (id: string) => void;
   onRestoreVersionAndOpen: (docId: string, versionId: string) => void;
   onImportFile: () => void;
@@ -133,6 +134,7 @@ const TemplateMiniPreview: React.FC<{ templateId: string }> = ({ templateId }) =
 export const WelcomeTabView: React.FC<WelcomeTabViewProps> = ({
   documents,
   onCreateFromTemplate,
+  onNewBlank,
   onOpenDoc,
   onRestoreVersionAndOpen,
   onImportFile,
@@ -147,8 +149,6 @@ export const WelcomeTabView: React.FC<WelcomeTabViewProps> = ({
   const [filterTab, setFilterTab] = useState<'recent' | 'starred' | 'trash'>('recent');
   const [query, setQuery] = useState('');
   const [expandedHistoryDocId, setExpandedHistoryDocId] = useState<string | null>(null);
-
-  const blankTemplate = BLANK_DOCUMENT_TEMPLATE;
 
   const filteredDocs = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -200,7 +200,8 @@ export const WelcomeTabView: React.FC<WelcomeTabViewProps> = ({
               <div className="space-y-1">
                 <button
                   type="button"
-                  onClick={() => onCreateFromTemplate(blankTemplate)}
+                  data-testid="welcome-new-blank-btn"
+                  onClick={onNewBlank}
                   className="flex w-full items-center justify-between rounded-[5px] px-2.5 py-2 text-left text-[13px] text-[var(--ide-accent)] transition hover:bg-[var(--ide-bg-hover)]"
                 >
                   <span className="flex items-center gap-2.5 font-medium">
