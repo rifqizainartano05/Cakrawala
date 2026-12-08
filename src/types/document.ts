@@ -202,6 +202,12 @@ export type SlideTransitionEffect =
   | 'wipe'
   | 'bounce';
 
+export interface SlideSubtitleCue {
+  id: string;
+  startSec: number;
+  text: string;
+}
+
 export interface PresentationMeta {
   aspectRatio?: '16:9' | '4:3';
   transition?: SlideTransitionEffect;
@@ -209,6 +215,7 @@ export interface PresentationMeta {
   decorTheme?: SlideDecorTheme;
   slideDecorThemes?: SlideDecorTheme[];
   slideNames?: string[];
+  slideSubtitles?: SlideSubtitleCue[][];
 }
 
 export interface EditActivityEntry {

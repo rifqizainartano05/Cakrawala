@@ -75,6 +75,7 @@ import type {
   PresentationMeta,
   ShareSettings,
   SlideDecorTheme,
+  SlideSubtitleCue,
   SlideTransitionEffect,
   SpreadsheetCellStyle,
   SpreadsheetData,
@@ -2249,6 +2250,9 @@ export function App() {
             ...meta.slideTransitions.slice(insertIdx),
           ]
         : undefined;
+      const nextSubtitles = meta.slideSubtitles
+        ? [...meta.slideSubtitles.slice(0, insertIdx), [], ...meta.slideSubtitles.slice(insertIdx)]
+        : undefined;
       return {
         ...d,
         content: fullDeck,
@@ -2257,6 +2261,7 @@ export function App() {
           ...(nextNames ? { slideNames: nextNames } : {}),
           ...(nextDecors ? { slideDecorThemes: nextDecors } : {}),
           ...(nextTransitions ? { slideTransitions: nextTransitions } : {}),
+          ...(nextSubtitles ? { slideSubtitles: nextSubtitles } : {}),
         },
       };
     });
@@ -2301,6 +2306,13 @@ export function App() {
             ...meta.slideTransitions.slice(insertIdx),
           ]
         : undefined;
+      const nextSubtitles = meta.slideSubtitles
+        ? [
+            ...meta.slideSubtitles.slice(0, insertIdx),
+            structuredClone(meta.slideSubtitles[curIdx] || []),
+            ...meta.slideSubtitles.slice(insertIdx),
+          ]
+        : undefined;
       return {
         ...d,
         content: fullDeck,
@@ -2309,6 +2321,7 @@ export function App() {
           ...(nextNames ? { slideNames: nextNames } : {}),
           ...(nextDecors ? { slideDecorThemes: nextDecors } : {}),
           ...(nextTransitions ? { slideTransitions: nextTransitions } : {}),
+          ...(nextSubtitles ? { slideSubtitles: nextSubtitles } : {}),
         },
       };
     });
@@ -2358,6 +2371,7 @@ export function App() {
         const nextNames = reorderSlot(meta.slideNames, '');
         const nextDecors = reorderSlot(meta.slideDecorThemes, meta.decorTheme || 'none');
         const nextTransitions = reorderSlot(meta.slideTransitions, meta.transition || 'fade');
+        const nextSubtitles = reorderSlot(meta.slideSubtitles, []);
         return {
           ...d,
           content: fullDeck,
@@ -2366,6 +2380,7 @@ export function App() {
             ...(nextNames ? { slideNames: nextNames } : {}),
             ...(nextDecors ? { slideDecorThemes: nextDecors } : {}),
             ...(nextTransitions ? { slideTransitions: nextTransitions } : {}),
+            ...(nextSubtitles ? { slideSubtitles: nextSubtitles } : {}),
           },
         };
       });
@@ -2402,6 +2417,7 @@ export function App() {
             slideNames: undefined,
             slideDecorThemes: undefined,
             slideTransitions: undefined,
+            slideSubtitles: undefined,
           },
         }));
         activeSlideIndexRef.current = 0;
@@ -2426,6 +2442,7 @@ export function App() {
         const nextNames = removeSlot(meta.slideNames, '');
         const nextDecors = removeSlot(meta.slideDecorThemes, meta.decorTheme || 'none');
         const nextTransitions = removeSlot(meta.slideTransitions, meta.transition || 'fade');
+        const nextSubtitles = removeSlot(meta.slideSubtitles, []);
         return {
           ...d,
           content: fullDeck,
@@ -2434,6 +2451,7 @@ export function App() {
             ...(nextNames ? { slideNames: nextNames } : {}),
             ...(nextDecors ? { slideDecorThemes: nextDecors } : {}),
             ...(nextTransitions ? { slideTransitions: nextTransitions } : {}),
+            ...(nextSubtitles ? { slideSubtitles: nextSubtitles } : {}),
           },
         };
       });
@@ -2465,6 +2483,7 @@ export function App() {
         slideNames: undefined,
         slideDecorThemes: undefined,
         slideTransitions: undefined,
+        slideSubtitles: undefined,
       },
     }));
     activeSlideIndexRef.current = 0;
@@ -2521,6 +2540,31 @@ export function App() {
       notify(`Transisi Slide ${targetIdx + 1} diperbarui`);
     },
     [mode, updateActiveDoc, notify]
+  );
+
+  const handleUpdateSlideSubtitles = useCallback(
+    (targetIdx: number, cues: SlideSubtitleCue[]) => {
+      if (activeDocRef.current.docKind !== 'presentation') return;
+      updateActiveDoc((d) => {
+        const meta = d.presentationMeta || {};
+        const total = splitSlidesFromJson(d.content).length;
+        const nextSubtitles: SlideSubtitleCue[][] = Array.from(
+          { length: total },
+          (_, i) => meta.slideSubtitles?.[i] || []
+        );
+        if (targetIdx >= 0 && targetIdx < nextSubtitles.length) {
+          nextSubtitles[targetIdx] = cues;
+        }
+        return {
+          ...d,
+          presentationMeta: {
+            ...meta,
+            slideSubtitles: nextSubtitles,
+          },
+        };
+      });
+    },
+    [updateActiveDoc]
   );
 
   const handlePptApplyLayout = useCallback(
@@ -2605,6 +2649,7 @@ export function App() {
           slideDecorThemes: undefined,
           slideTransitions: undefined,
           slideNames: undefined,
+          slideSubtitles: undefined,
         },
       }));
       activeSlideIndexRef.current = 0;
@@ -4951,6 +4996,8 @@ export function App() {
         slideTransitions={activeDoc.presentationMeta?.slideTransitions}
         decorTheme={activeDoc.presentationMeta?.decorTheme}
         slideDecorThemes={activeDoc.presentationMeta?.slideDecorThemes}
+        slideSubtitles={activeDoc.presentationMeta?.slideSubtitles}
+        onUpdateSlideSubtitles={handleUpdateSlideSubtitles}
         onClose={() => setSlideshowOpen(false)}
       />
 
