@@ -84,6 +84,7 @@ interface PrimarySidebarProps {
   onAddSlide?: () => void;
   onMoveSlide?: (fromIndex: number, toIndex: number) => void;
   onDeleteSlide?: (slideIndex: number) => void;
+  onResetSlides?: () => void;
   onRenameSlide?: (slideIndex: number, nextName: string) => void;
   onChangeSlideTransition?: (slideIndex: number, effect: SlideTransitionEffect) => void;
 }
@@ -157,6 +158,7 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
   onAddSlide,
   onMoveSlide,
   onDeleteSlide,
+  onResetSlides,
   onRenameSlide,
   onChangeSlideTransition,
 }) => {
@@ -253,18 +255,33 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
         </span>
         <div className="flex items-center gap-0.5">
           {activeView === 'explorer' && showExplorerSlides ? (
-            canEdit &&
-            onAddSlide && (
-              <button
-                type="button"
-                data-testid="left-panel-header-add-slide-btn"
-                onClick={onAddSlide}
-                title="Tambah Slide Baru"
-                className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-[10.5px] font-medium text-[var(--ide-accent)] hover:bg-[var(--ide-bg-hover)]"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Slide</span>
-              </button>
+            canEdit && (
+              <>
+                {onResetSlides && (
+                  <button
+                    type="button"
+                    data-testid="left-panel-clear-all-slides-btn"
+                    onClick={onResetSlides}
+                    title="Hapus semua slide & kembali ke tampilan polos"
+                    className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-[10px] font-medium text-[var(--ide-text-muted)] hover:bg-red-500/15 hover:text-red-400"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>Hapus Semua</span>
+                  </button>
+                )}
+                {onAddSlide && (
+                  <button
+                    type="button"
+                    data-testid="left-panel-header-add-slide-btn"
+                    onClick={onAddSlide}
+                    title="Tambah Slide Baru"
+                    className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-[10.5px] font-medium text-[var(--ide-accent)] hover:bg-[var(--ide-bg-hover)]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Slide</span>
+                  </button>
+                )}
+              </>
             )
           ) : activeView === 'explorer' ? (
             <>
@@ -381,6 +398,7 @@ export const PrimarySidebar: React.FC<PrimarySidebarProps> = ({
                             pageColor={pageColor}
                             decorTheme={slideDecorThemes?.[idx] ?? decorTheme}
                             slideIndex={idx}
+                            totalSlides={slides.length}
                             thumbWidth={slideThumbW}
                             paddingCss="48px 54px"
                           />

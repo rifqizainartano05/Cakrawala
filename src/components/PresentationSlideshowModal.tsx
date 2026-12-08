@@ -105,6 +105,7 @@ export const PresentationSlideshowModal: React.FC<PresentationSlideshowModalProp
         <SlideDecorLayer
           decorTheme={slideDecorThemes?.[slideIdx] ?? decorTheme}
           slideIndex={slideIdx}
+          totalSlides={slides.length}
         />
         <div className="relative z-10 my-auto w-full">
           {currentNodes.length > 0 ? renderMiniBlocks(currentNodes, isDarkSlide) : null}

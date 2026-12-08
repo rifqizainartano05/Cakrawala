@@ -547,9 +547,12 @@ export function App() {
       }
 
       setDocuments((prevDocs) => {
-        const nextDocs = prevDocs.map((d) =>
-          d.id === activeDocIdRef.current ? applyUpdate(d) : d
-        );
+        const nextDocs = prevDocs.map((d) => {
+          if (d.id !== activeDocIdRef.current) return d;
+          const updated = applyUpdate(d);
+          activeDocRef.current = updated;
+          return updated;
+        });
         saveDocuments(nextDocs);
         if (broadcast && broadcastRef.current) {
           const updated = nextDocs.find((d) => d.id === activeDocIdRef.current);
@@ -2380,15 +2383,20 @@ export function App() {
 
       if (slides.length <= 1) {
         const blankSlide: JSONContent[] = [
-          { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Slide 1' }] },
+          { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Slide' }] },
           { type: 'paragraph', content: [{ type: 'text', text: 'Klik untuk menulis materi slide...' }] },
         ];
         const fullDeck = joinSlidesToJson([blankSlide]);
+        const prevSetup = activeDocRef.current.pageSetup;
+        const nextSetup: PageSetup = { ...prevSetup, pageColor: '#FFFFFF' };
+        recordPageSetupHistory(prevSetup, nextSetup);
         updateActiveDoc((d) => ({
           ...d,
           content: fullDeck,
+          pageSetup: nextSetup,
           presentationMeta: {
             ...(d.presentationMeta || {}),
+            decorTheme: 'none',
             slideNames: undefined,
             slideDecorThemes: undefined,
             slideTransitions: undefined,
@@ -2397,7 +2405,7 @@ export function App() {
         activeSlideIndexRef.current = 0;
         setActiveSlideIndex(0);
         loadActiveSlideIntoEditor(blankSlide);
-        notify('Isi slide direset (minimal 1 slide)');
+        notify('Slide dihapus — kembali ke tampilan polos');
         return;
       }
 
@@ -2432,8 +2440,36 @@ export function App() {
       loadActiveSlideIntoEditor(remaining[nextActive]);
       notify(`Slide ${targetIdx + 1} dihapus`);
     },
-    [mode, commitCurrentSlideAndGetDeck, updateActiveDoc, loadActiveSlideIntoEditor, notify]
+    [mode, commitCurrentSlideAndGetDeck, recordPageSetupHistory, updateActiveDoc, loadActiveSlideIntoEditor, notify]
   );
+
+  const handleResetAllSlides = useCallback(() => {
+    if (mode !== 'editing' || activeDocRef.current.docKind !== 'presentation') return;
+    const blankSlide: JSONContent[] = [
+      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Slide' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Klik untuk menulis materi slide...' }] },
+    ];
+    const fullDeck = joinSlidesToJson([blankSlide]);
+    const prevSetup = activeDocRef.current.pageSetup;
+    const nextSetup: PageSetup = { ...prevSetup, pageColor: '#FFFFFF' };
+    recordPageSetupHistory(prevSetup, nextSetup);
+    updateActiveDoc((d) => ({
+      ...d,
+      content: fullDeck,
+      pageSetup: nextSetup,
+      presentationMeta: {
+        ...(d.presentationMeta || {}),
+        decorTheme: 'none',
+        slideNames: undefined,
+        slideDecorThemes: undefined,
+        slideTransitions: undefined,
+      },
+    }));
+    activeSlideIndexRef.current = 0;
+    setActiveSlideIndex(0);
+    loadActiveSlideIntoEditor(blankSlide);
+    notify('Semua slide dihapus — kembali ke tampilan polos');
+  }, [mode, recordPageSetupHistory, updateActiveDoc, loadActiveSlideIntoEditor, notify]);
 
   const handleRenameSlide = useCallback(
     (targetIdx: number, nextName: string) => {
@@ -3952,6 +3988,7 @@ export function App() {
               onAddSlide={handleAddSlide}
               onMoveSlide={handleMoveSlide}
               onDeleteSlide={handleDeleteSlide}
+              onResetSlides={handleResetAllSlides}
               onRenameSlide={handleRenameSlide}
               onChangeSlideTransition={handleChangeSlideTransition}
             />
@@ -4359,6 +4396,7 @@ export function App() {
                                         ] ?? activeDoc.presentationMeta?.decorTheme
                                       }
                                       slideIndex={activeSlideIndex}
+                                      totalSlides={activeSlideCount}
                                     />
                                   )}
                                 </div>

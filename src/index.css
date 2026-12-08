@@ -436,11 +436,45 @@
 .cakrawala-editor .ProseMirror .doc-callout[data-shape="pill"] {
   border: none !important;
   border-radius: 9999px;
-  padding: 0.48em 1.75em;
+  padding: 0.44em 1.65em;
   width: fit-content;
-  max-width: 92%;
+  max-width: 90%;
   margin: 0.55em auto;
   text-align: center;
+}
+
+.cakrawala-editor .ProseMirror .doc-callout[data-shape="pill"][data-align="left"] {
+  margin: 0.2em 0 0.45em 0;
+  text-align: left;
+  position: relative;
+  overflow: visible;
+  max-width: 68%;
+}
+
+.cakrawala-editor .ProseMirror .doc-callout[data-shape="pill"][data-dots]::before {
+  content: '';
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background-color: var(--dot-1, #f59e0b);
+  pointer-events: none;
+}
+
+.cakrawala-editor .ProseMirror .doc-callout[data-shape="pill"][data-dots]::after {
+  content: '';
+  position: absolute;
+  left: calc(100% + 42px);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  border-radius: 9999px;
+  background-color: var(--dot-2, #0b4fc4);
+  pointer-events: none;
 }
 
 .cakrawala-editor .ProseMirror .doc-callout[data-shape="outline-pill"] {
@@ -454,12 +488,30 @@
   text-align: center;
 }
 
+.cakrawala-editor .ProseMirror .doc-callout[data-shape="outline-pill"][data-align="left"] {
+  margin: 0.3em 0 0.7em 0;
+  text-align: left;
+}
+
 .cakrawala-editor .ProseMirror .doc-callout[data-shape="card"] {
   border-width: 1.5px !important;
   border-style: solid !important;
-  border-radius: 12px;
-  padding: 0.7em 1.1em;
-  margin: 0.7em 0;
+  border-radius: 16px;
+  padding: 0.75em 1.15em;
+  margin: 0.65em 0;
+}
+
+.cakrawala-editor .ProseMirror .doc-callout[data-shape="frame"] {
+  border-width: 2px !important;
+  border-style: solid !important;
+  border-radius: 18px;
+  padding: 12px 14px;
+  margin: 0.55em 0;
+  background-color: transparent;
+}
+
+.cakrawala-editor .ProseMirror .doc-callout[data-shape="frame"] table[data-card-grid="true"] {
+  margin-bottom: 0;
 }
 
 .cakrawala-editor .ProseMirror .doc-callout[data-shape="pill"] p,
@@ -490,6 +542,11 @@
 .cakrawala-editor .ProseMirror table[data-card-grid="true"] h2 {
   margin-top: 0.1em;
   margin-bottom: 0.3em;
+}
+
+.cakrawala-editor .ProseMirror table[data-card-grid="true"] p {
+  margin-bottom: 0.32em;
+  line-height: 1.4;
 }
 
 .cakrawala-editor .ProseMirror table[data-card-grid="true"] p:last-child,

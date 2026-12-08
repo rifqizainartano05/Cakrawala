@@ -72,7 +72,7 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
               data-testid="slide-template-search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari template (pendidikan, kerjaan...)"
+              placeholder="Cari template (pendidikan, kerja...)"
               className="h-8 w-full rounded-[5px] border border-[var(--ide-border)] bg-[var(--ide-bg-input)] pr-7 pl-8 text-[11.5px] text-[var(--ide-text)] outline-none placeholder:text-[var(--ide-text-muted)] focus:border-[var(--ide-accent)]"
             />
             {searchQuery && (
@@ -147,6 +147,7 @@ export const SlideDesignInspector: React.FC<SlideDesignInspectorProps> = ({
                         pageColor={tpl.pageColor}
                         decorTheme={tpl.decorTheme}
                         slideIndex={previewIdx}
+                        totalSlides={tpl.slides.length}
                         thumbWidth={cardThumbWidth}
                         paddingCss="42px 54px"
                       />

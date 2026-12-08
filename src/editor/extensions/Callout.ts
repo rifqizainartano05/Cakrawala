@@ -1,7 +1,7 @@
 import { mergeAttributes, Node } from '@tiptap/core';
 
 export type CalloutVariant = 'info' | 'tip' | 'warning' | 'note';
-export type CalloutShape = 'default' | 'pill' | 'outline-pill' | 'card';
+export type CalloutShape = 'default' | 'pill' | 'outline-pill' | 'card' | 'frame';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -53,6 +53,18 @@ export const Callout = Node.create({
         renderHTML: (attributes) =>
           attributes.textColor ? { 'data-text-color': attributes.textColor } : {},
       },
+      align: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('data-align') || null,
+        renderHTML: (attributes) =>
+          attributes.align ? { 'data-align': attributes.align } : {},
+      },
+      accentDots: {
+        default: null,
+        parseHTML: (element) => element.getAttribute('data-dots') || null,
+        renderHTML: (attributes) =>
+          attributes.accentDots ? { 'data-dots': attributes.accentDots } : {},
+      },
     };
   },
 
@@ -65,6 +77,11 @@ export const Callout = Node.create({
     if (HTMLAttributes['data-bg']) inlineStyles.push(`background-color: ${HTMLAttributes['data-bg']}`);
     if (HTMLAttributes['data-border-color']) inlineStyles.push(`border-color: ${HTMLAttributes['data-border-color']}`);
     if (HTMLAttributes['data-text-color']) inlineStyles.push(`color: ${HTMLAttributes['data-text-color']}`);
+    if (HTMLAttributes['data-dots']) {
+      const [dot1, dot2] = String(HTMLAttributes['data-dots']).split(',');
+      if (dot1) inlineStyles.push(`--dot-1: ${dot1.trim()}`);
+      if (dot2) inlineStyles.push(`--dot-2: ${dot2.trim()}`);
+    }
 
     return [
       'div',

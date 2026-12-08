@@ -191,6 +191,7 @@ export const BottomPanel: React.FC<BottomPanelProps> = ({
                   pageColor={pageColor}
                   decorTheme={slideDecorThemes?.[idx] ?? decorTheme}
                   slideIndex={idx}
+                  totalSlides={slides.length}
                   thumbWidth={thumbW}
                   paddingCss="44px 64px"
                 />

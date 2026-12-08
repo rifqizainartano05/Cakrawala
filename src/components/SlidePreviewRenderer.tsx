@@ -225,6 +225,14 @@ export const renderMiniBlocks = (
     if (node.type === 'callout') {
       const variant = String(node.attrs?.variant || 'info');
       const shape = String(node.attrs?.shape || 'default');
+      const align = String(node.attrs?.align || 'center');
+      const accentDotsRaw = typeof node.attrs?.accentDots === 'string' ? node.attrs.accentDots : '';
+      const dots = accentDotsRaw
+        ? accentDotsRaw
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [];
       const customBg = typeof node.attrs?.bgColor === 'string' ? node.attrs.bgColor : undefined;
       const customBorder =
         typeof node.attrs?.borderColor === 'string' ? node.attrs.borderColor : undefined;
@@ -255,6 +263,64 @@ export const renderMiniBlocks = (
       const isPill = shape === 'pill';
       const isOutlinePill = shape === 'outline-pill';
       const isCard = shape === 'card';
+      const isFrame = shape === 'frame';
+
+      if (isFrame) {
+        return (
+          <div
+            key={`co-${idx}`}
+            style={{
+              border: `2px solid ${borderCol}`,
+              borderRadius: '18px',
+              padding: '12px 14px',
+              margin: '8px 0',
+              backgroundColor: 'transparent',
+            }}
+          >
+            {renderMiniBlocks(node.content, effectiveDark)}
+          </div>
+        );
+      }
+
+      if (isPill && align === 'left') {
+        return (
+          <div
+            key={`co-${idx}`}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              margin: '6px 0 12px 0',
+              maxWidth: '72%',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div
+              style={{
+                borderRadius: '9999px',
+                backgroundColor: bgCol,
+                color: customText || (pillDark ? '#F8FAFC' : '#0F172A'),
+                padding: '6px 20px',
+              }}
+            >
+              {renderMiniBlocks(node.content, pillDark, bgCol)}
+            </div>
+            {dots.map((dCol, dIdx) => (
+              <span
+                key={`dot-${dIdx}`}
+                style={{
+                  width: '26px',
+                  height: '26px',
+                  borderRadius: '9999px',
+                  backgroundColor: dCol,
+                  display: 'inline-block',
+                  flexShrink: 0,
+                }}
+              />
+            ))}
+          </div>
+        );
+      }
 
       return (
         <div
@@ -273,13 +339,18 @@ export const renderMiniBlocks = (
               : isOutlinePill
                 ? '6px 20px'
                 : isCard
-                  ? '12px 18px'
+                  ? '14px 18px'
                   : '10px 14px',
-            borderRadius: isPill || isOutlinePill ? '9999px' : isCard ? '12px' : '6px',
+            borderRadius: isPill || isOutlinePill ? '9999px' : isCard ? '16px' : '6px',
             width: isPill || isOutlinePill ? 'fit-content' : undefined,
             maxWidth: isPill || isOutlinePill ? '92%' : undefined,
-            margin: isPill || isOutlinePill ? '8px auto' : '0 0 10px 0',
-            textAlign: isPill || isOutlinePill ? 'center' : undefined,
+            margin:
+              isPill || isOutlinePill
+                ? align === 'left'
+                  ? '6px 0 10px 0'
+                  : '8px auto'
+                : '0 0 10px 0',
+            textAlign: (isPill || isOutlinePill) && align !== 'left' ? 'center' : undefined,
           }}
         >
           {renderMiniBlocks(node.content, pillDark, bgCol)}
@@ -363,17 +434,22 @@ export const renderMiniBlocks = (
                     explicitBg ||
                     (isTh && !isBorderless ? (effectiveDark ? '#1F2430' : '#F1F5F9') : undefined);
                   const cellDark = bg ? isDarkHexColor(bg) : effectiveDark;
+                  const explicitColW =
+                    Array.isArray(cell.attrs?.colwidth) && typeof cell.attrs.colwidth[0] === 'number'
+                      ? `${cell.attrs.colwidth[0]}px`
+                      : undefined;
                   return (
                     <td
                       key={`c-${cIdx}`}
                       style={{
+                        ...(explicitColW ? { width: explicitColW } : {}),
                         border: cellBorderCol
                           ? `1.5px solid ${cellBorderCol}`
                           : isBorderless
                             ? 'none'
                             : `1px solid ${effectiveDark ? '#475569' : '#CBD5E1'}`,
-                        borderRadius: cellRadius || (isCardGrid && bg ? '10px' : undefined),
-                        padding: isCardGrid ? '8px 14px' : isBorderless ? '8px 10px' : '6px 10px',
+                        borderRadius: cellRadius || (isCardGrid && bg ? '16px' : undefined),
+                        padding: isCardGrid ? '12px 16px' : isBorderless ? '8px 10px' : '6px 10px',
                         backgroundColor: bg,
                         color: cellDark ? '#F8FAFC' : '#0F172A',
                         fontWeight: isTh ? 700 : undefined,
@@ -398,257 +474,147 @@ export const renderMiniBlocks = (
 export interface SlideDecorLayerProps {
   decorTheme?: SlideDecorTheme;
   slideIndex?: number;
+  totalSlides?: number;
 }
+
+type DecorPalette = {
+  primary: string;
+  secondary: string;
+  punchBg: string;
+  variant: 'bauhaus' | 'swiss' | 'arch' | 'botanical';
+};
+
+const DECOR_PALETTES: Record<Exclude<SlideDecorTheme, 'none'>, DecorPalette> = {
+  'bauhaus-cobalt': { primary: '#0B4FC4', secondary: '#F59E0B', punchBg: '#FFFFFF', variant: 'bauhaus' },
+  'executive-navy': { primary: '#1D4ED8', secondary: '#F97316', punchBg: '#FFFFFF', variant: 'swiss' },
+  'obsidian-grid': { primary: '#06B6D4', secondary: '#10B981', punchBg: '#0F172A', variant: 'swiss' },
+  'editorial-arch': { primary: '#B45309', secondary: '#0F766E', punchBg: '#FFFDF9', variant: 'arch' },
+  'emerald-scholar': { primary: '#047857', secondary: '#D97706', punchBg: '#FFFFFF', variant: 'bauhaus' },
+  'botanical-sage': { primary: '#15803D', secondary: '#EAB308', punchBg: '#F9FCF9', variant: 'botanical' },
+  'amber-boardroom': { primary: '#F59E0B', secondary: '#38BDF8', punchBg: '#0F172A', variant: 'arch' },
+  'monograph-ivory': { primary: '#991B1B', secondary: '#D97706', punchBg: '#FAF8F5', variant: 'arch' },
+  'swiss-minimal': { primary: '#111827', secondary: '#2563EB', punchBg: '#FFFFFF', variant: 'swiss' },
+};
 
 export const SlideDecorLayer: React.FC<SlideDecorLayerProps> = ({
   decorTheme = 'none',
   slideIndex = 0,
+  totalSlides = 0,
 }) => {
   if (!decorTheme || decorTheme === 'none') return null;
+  const pal = DECOR_PALETTES[decorTheme];
+  if (!pal) return null;
 
+  const { primary, secondary, punchBg, variant } = pal;
   const isCover = slideIndex === 0;
+  const isClosing = totalSlides > 1 && slideIndex === totalSlides - 1;
+  const contentVariant = slideIndex % 3;
 
-  if (decorTheme === 'bauhaus-cobalt') {
-    return (
-      <svg
-        viewBox="0 0 960 540"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full select-none"
-      >
-        <defs>
-          <pattern id="bauhaus-grid" width="40" height="40" patternUnits="userSpaceOnUse">
-            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1E3A8A" strokeOpacity="0.045" strokeWidth="1" />
-          </pattern>
-        </defs>
-        <rect width="960" height="540" fill="url(#bauhaus-grid)" />
-        {isCover ? (
-          <>
-            {/* Asymmetric Swiss Cobalt architectural field on right half */}
-            <rect x="520" y="0" width="440" height="540" fill="#EFF6FF" />
-            <rect x="520" y="0" width="3" height="540" fill="#1E3A8A" opacity="0.16" />
-            <circle cx="885" cy="88" r="110" fill="#DBEAFE" opacity="0.7" />
-            <path d="M 800 540 A 160 160 0 0 1 960 380 L 960 540 Z" fill="#1E3A8A" opacity="0.1" />
-            <rect x="0" y="0" width="10" height="540" fill="#1E3A8A" />
-            <rect x="0" y="0" width="10" height="140" fill="#D97706" />
-            <rect x="10" y="534" width="950" height="6" fill="#1E3A8A" opacity="0.14" />
-          </>
-        ) : (
-          <>
-            <rect x="0" y="0" width="6" height="540" fill="#1E3A8A" />
-            <rect x="0" y="0" width="6" height="92" fill="#D97706" />
-            <rect x="0" y="534" width="960" height="6" fill="#EFF6FF" />
-            <line x1="54" y1="510" x2="906" y2="510" stroke="#DBEAFE" strokeWidth="1" />
-            <path d="M 960 0 L 960 74 A 74 74 0 0 1 886 0 Z" fill="#EFF6FF" />
-            <circle cx="924" cy="30" r="7" fill="#D97706" opacity="0.85" />
-          </>
-        )}
-      </svg>
-    );
-  }
+  return (
+    <svg
+      viewBox="0 0 960 540"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 h-full w-full select-none"
+    >
+      {isCover ? (
+        <>
+          {/* TOP-LEFT BAUHAUS CORNER COMPOSITION (PDF Page 1) */}
+          <path d="M 38 14 L 45 34 L 65 41 L 45 48 L 38 68 L 31 48 L 11 41 L 31 34 Z" fill={secondary} />
+          <path d="M 80 24 A 24 24 0 0 1 128 24 Z" fill={secondary} />
+          <path d="M 84 54 A 20 20 0 0 1 124 54 Z" fill={primary} />
+          {variant === 'swiss' ? (
+            <>
+              <rect x="0" y="74" width="66" height="66" rx="14" fill={primary} />
+              <circle cx="24" cy="108" r="9" fill={punchBg} />
+              <rect x="74" y="66" width="64" height="72" rx="14" fill={secondary} />
+            </>
+          ) : (
+            <>
+              <path d="M 0 70 A 68 68 0 0 1 68 138 L 0 138 Z" fill={primary} />
+              <circle cx="24" cy="110" r="9" fill={punchBg} />
+              <path d="M 74 64 L 138 64 L 138 92 A 54 54 0 0 1 74 138 Z" fill={secondary} />
+            </>
+          )}
+          <path d="M 102 84 L 106 95 L 117 99 L 106 103 L 102 114 L 98 103 L 87 99 L 98 95 Z" fill={punchBg} />
 
-  if (decorTheme === 'executive-navy') {
-    return (
-      <svg
-        viewBox="0 0 960 540"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full select-none"
-      >
-        <rect x="0" y="0" width="960" height="5" fill="#0F172A" />
-        <rect x="0" y="0" width="210" height="5" fill="#2563EB" />
-        {isCover ? (
-          <>
-            <rect x="500" y="5" width="460" height="535" fill="#F1F5F9" />
-            <line x1="500" y1="28" x2="500" y2="512" stroke="#CBD5E1" strokeWidth="1" />
-            <path d="M 740 540 L 960 320 L 960 540 Z" fill="#E2E8F0" opacity="0.6" />
-            <rect x="28" y="514" width="120" height="2" fill="#2563EB" opacity="0.45" />
-          </>
-        ) : (
-          <>
-            <rect x="0" y="5" width="100%" height="18" fill="#F8FAFC" opacity="0.7" />
-            <line x1="54" y1="508" x2="906" y2="508" stroke="#E2E8F0" strokeWidth="1" />
-            <rect x="54" y="508" width="64" height="2" fill="#2563EB" />
-            <rect x="954" y="5" width="6" height="535" fill="#E2E8F0" />
-          </>
-        )}
-      </svg>
-    );
-  }
+          {/* BOTTOM-RIGHT BAUHAUS CORNER COMPOSITION (PDF Page 1) */}
+          <path
+            d="M 862 396 A 54 54 0 0 0 808 450 L 808 462 L 862 462 L 862 444 A 22 22 0 0 1 884 422 L 884 396 Z"
+            fill={primary}
+          />
+          <path d="M 884 402 A 30 30 0 0 0 884 462 Z" fill={secondary} />
+          <path d="M 924 402 L 960 402 L 960 462 A 30 30 0 0 1 924 402 Z" fill={primary} />
+          <circle cx="892" cy="488" r="19" fill={primary} />
+          <path d="M 808 540 A 42 42 0 0 1 892 540 Z" fill={primary} />
+          <path d="M 812 510 A 38 38 0 0 1 888 510 Z" fill={primary} />
+          <path
+            d="M 896 540 A 72 72 0 0 1 960 468 L 960 540 Z"
+            fill={secondary}
+          />
+        </>
+      ) : isClosing ? (
+        <>
+          {/* FLIPPED CLOSING CORNER ARTWORK (PDF Page 10 - Terima Kasih) */}
+          <path
+            d="M 0 0 L 92 0 A 92 92 0 0 1 0 92 Z"
+            fill={secondary}
+          />
+          <path d="M 0 26 A 64 64 0 0 1 64 90 L 0 90 Z" fill={punchBg} />
+          <path d="M 0 0 L 52 0 L 52 126 A 76 76 0 0 1 0 126 Z" fill={secondary} opacity="0.92" />
+          <circle cx="88" cy="54" r="18" fill={primary} />
+          <path d="M 118 0 L 160 0 A 42 42 0 0 1 118 42 Z" fill={primary} />
+          <path d="M 118 48 L 160 48 A 42 42 0 0 1 118 90 Z" fill={primary} />
+          <path d="M 16 142 A 54 54 0 0 0 108 102 L 154 102 A 84 84 0 0 1 16 176 Z" fill={primary} />
 
-  if (decorTheme === 'obsidian-grid') {
-    return (
-      <svg
-        viewBox="0 0 960 540"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full select-none"
-      >
-        <defs>
-          <pattern id="obs-precision-grid" width="32" height="32" patternUnits="userSpaceOnUse">
-            <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" strokeWidth="1" />
-          </pattern>
-        </defs>
-        <rect width="960" height="540" fill="url(#obs-precision-grid)" />
-        {isCover && (
-          <>
-            <rect x="515" y="0" width="445" height="540" fill="#111C33" opacity="0.72" />
-            <line x1="515" y1="0" x2="515" y2="540" stroke="#38BDF8" strokeOpacity="0.22" strokeWidth="1.5" />
-            <circle cx="880" cy="460" r="140" fill="none" stroke="#38BDF8" strokeOpacity="0.12" strokeWidth="1.5" />
-          </>
-        )}
-        <rect x="0" y="0" width="960" height="3" fill="#38BDF8" opacity="0.75" />
-        <rect x="20" y="20" width="920" height="500" fill="none" stroke="#334155" strokeWidth="1" />
-        <path d="M 20 44 L 20 20 L 44 20" fill="none" stroke="#38BDF8" strokeWidth="2.5" />
-        <path d="M 916 20 L 940 20 L 940 44" fill="none" stroke="#10B981" strokeWidth="2.5" />
-        <path d="M 20 496 L 20 520 L 44 520" fill="none" stroke="#38BDF8" strokeWidth="2.5" />
-        <path d="M 916 520 L 940 520 L 940 496" fill="none" stroke="#10B981" strokeWidth="2.5" />
-      </svg>
-    );
-  }
-
-  if (decorTheme === 'editorial-arch') {
-    return (
-      <svg
-        viewBox="0 0 960 540"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full select-none"
-      >
-        {isCover ? (
-          <>
-            <rect x="510" y="0" width="450" height="540" fill="#F2EBE0" />
-            <circle cx="845" cy="435" r="145" fill="#E8DCCB" opacity="0.7" />
-          </>
-        ) : (
-          <rect x="0" y="514" width="960" height="26" fill="#F4EDE3" opacity="0.75" />
-        )}
-        <rect x="0" y="0" width="960" height="5" fill="#9A3412" />
-        <rect x="22" y="22" width="916" height="496" fill="none" stroke="#E5DACB" strokeWidth="1.25" />
-        <line x1="22" y1="504" x2="938" y2="504" stroke="#E5DACB" strokeWidth="1" />
-        <rect x="22" y="22" width="96" height="3" fill="#9A3412" />
-      </svg>
-    );
-  }
-
-  if (decorTheme === 'emerald-scholar') {
-    return (
-      <svg
-        viewBox="0 0 960 540"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full select-none"
-      >
-        {isCover && (
-          <>
-            <rect x="515" y="0" width="445" height="540" fill="#ECFDF5" />
-            <path d="M 960 0 L 960 220 A 220 220 0 0 1 740 0 Z" fill="#D1FAE5" opacity="0.75" />
-          </>
-        )}
-        <rect x="0" y="0" width="8" height="540" fill="#065F46" />
-        <rect x="0" y="0" width="8" height="120" fill="#10B981" />
-        <rect x="8" y="0" width="952" height="3" fill="#065F46" opacity="0.2" />
-        <line x1="54" y1="510" x2="906" y2="510" stroke="#D1FAE5" strokeWidth="1.5" />
-        <circle cx="916" cy="34" r="6" fill="#10B981" opacity="0.6" />
-      </svg>
-    );
-  }
-
-  if (decorTheme === 'botanical-sage') {
-    return (
-      <svg
-        viewBox="0 0 960 540"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full select-none"
-      >
-        {isCover && (
-          <>
-            <rect x="512" y="0" width="448" height="540" fill="#E9F2E9" />
-            <circle cx="870" cy="445" r="130" fill="#DCFCE7" opacity="0.9" />
-          </>
-        )}
-        <rect x="0" y="0" width="960" height="5" fill="#14532D" />
-        <rect x="18" y="18" width="924" height="504" rx="6" fill="none" stroke="#CFE3CF" strokeWidth="1.25" />
-        <rect x="18" y="18" width="110" height="3" fill="#65A30D" />
-        <line x1="54" y1="506" x2="906" y2="506" stroke="#CFE3CF" strokeWidth="1" />
-      </svg>
-    );
-  }
-
-  if (decorTheme === 'amber-boardroom') {
-    return (
-      <svg
-        viewBox="0 0 960 540"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full select-none"
-      >
-        <defs>
-          <pattern id="amber-grid" width="48" height="48" patternUnits="userSpaceOnUse">
-            <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#F8FAFC" strokeOpacity="0.035" strokeWidth="1" />
-          </pattern>
-        </defs>
-        <rect width="960" height="540" fill="url(#amber-grid)" />
-        {isCover && (
-          <>
-            <rect x="510" y="0" width="450" height="540" fill="#0B1324" opacity="0.68" />
-            <path d="M 960 320 L 740 540 L 960 540 Z" fill="#F59E0B" opacity="0.08" />
-          </>
-        )}
-        <rect x="0" y="0" width="960" height="4" fill="#F59E0B" />
-        <rect x="0" y="536" width="960" height="4" fill="#334155" />
-        <rect x="20" y="20" width="920" height="500" fill="none" stroke="#334155" strokeWidth="1" />
-        <rect x="20" y="20" width="90" height="3" fill="#F59E0B" />
-      </svg>
-    );
-  }
-
-  if (decorTheme === 'monograph-ivory') {
-    return (
-      <svg
-        viewBox="0 0 960 540"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full select-none"
-      >
-        {isCover && (
-          <rect x="515" y="0" width="445" height="540" fill="#F2ECE1" />
-        )}
-        <rect x="0" y="0" width="960" height="6" fill="#7F1D1D" />
-        <rect x="24" y="24" width="912" height="492" fill="none" stroke="#E5DEC9" strokeWidth="1.25" />
-        <rect x="24" y="24" width="128" height="3" fill="#7F1D1D" />
-        <line x1="54" y1="502" x2="906" y2="502" stroke="#E5DEC9" strokeWidth="1" />
-      </svg>
-    );
-  }
-
-  if (decorTheme === 'swiss-minimal') {
-    return (
-      <svg
-        viewBox="0 0 960 540"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full select-none"
-      >
-        <defs>
-          <pattern id="swiss-dots" width="24" height="24" patternUnits="userSpaceOnUse">
-            <circle cx="2" cy="2" r="0.85" fill="#94A3B8" opacity="0.22" />
-          </pattern>
-        </defs>
-        <rect width="960" height="540" fill="url(#swiss-dots)" />
-        {isCover && (
-          <rect x="512" y="0" width="448" height="540" fill="#F1F5F9" opacity="0.85" />
-        )}
-        <rect x="20" y="20" width="920" height="500" fill="none" stroke="#E2E8F0" strokeWidth="1.25" />
-        <rect x="0" y="0" width="960" height="4" fill="#111827" />
-        <rect x="0" y="0" width="180" height="4" fill="#2563EB" />
-        <line x1="54" y1="506" x2="906" y2="506" stroke="#E2E8F0" strokeWidth="1" />
-      </svg>
-    );
-  }
-
-  return null;
+          {/* BOTTOM-RIGHT VERTICAL STACK (PDF Page 10) */}
+          <path d="M 960 400 L 960 474 L 892 474 A 68 68 0 0 1 960 400 Z" fill={secondary} />
+          <path d="M 928 430 L 933 442 L 945 447 L 933 452 L 928 464 L 923 452 L 911 447 L 923 442 Z" fill={punchBg} />
+          <path d="M 896 482 A 32 32 0 0 0 960 482 Z" fill={primary} />
+          <path d="M 900 518 A 28 28 0 0 0 956 518 Z" fill={secondary} />
+        </>
+      ) : contentVariant === 1 ? (
+        <>
+          {/* LAYOUT B/G TOP-RIGHT BAUHAUS CLUSTER (PDF Page 2 & Page 7) */}
+          <path
+            d="M 800 44 A 64 64 0 0 0 736 108 L 774 108 A 26 26 0 0 1 800 82 Z"
+            fill={primary}
+          />
+          <circle cx="814" cy="120" r="18" fill={primary} />
+          <path d="M 818 44 A 32 32 0 0 0 818 108 Z" fill={secondary} />
+          <path d="M 858 44 L 898 44 A 34 34 0 0 1 858 106 Z" fill={primary} />
+          <path d="M 736 142 A 36 36 0 0 1 808 142 Z" fill={primary} />
+          <path d="M 736 184 A 36 36 0 0 1 808 184 Z" fill={primary} />
+          <path
+            d="M 816 190 A 78 78 0 0 0 894 112 L 860 112 A 44 44 0 0 1 816 156 Z"
+            fill={secondary}
+          />
+        </>
+      ) : contentVariant === 2 ? (
+        <>
+          {/* LAYOUT C/E TOP-RIGHT RING + DIAMOND STAR (PDF Page 3, 5 & 8) */}
+          <circle cx="912" cy="54" r="42" fill={secondary} />
+          <circle cx="912" cy="54" r="20" fill={punchBg} />
+          <path
+            d="M 912 106 L 926 146 L 960 160 L 926 174 L 912 214 L 898 174 L 864 160 L 898 146 Z"
+            fill={primary}
+          />
+          <circle cx="912" cy="160" r="10" fill={punchBg} />
+        </>
+      ) : (
+        <>
+          {/* LAYOUT D/F/I TOP-RIGHT STACKED DIAMONDS + EYE CIRCLE (PDF Page 4, 6 & 9) */}
+          <polygon points="878,0 906,24 878,48 850,24" fill={secondary} />
+          <polygon points="934,0 960,24 934,48 908,24" fill={primary} />
+          <path d="M 852 52 A 54 54 0 0 0 960 52 Z" fill={secondary} />
+          <circle cx="906" cy="156" r="52" fill={secondary} />
+          <path d="M 854 156 A 52 52 0 0 1 958 156 A 52 52 0 0 1 906 104 Z" fill={primary} />
+          <circle cx="906" cy="156" r="30" fill={punchBg} />
+          <circle cx="906" cy="156" r="13" fill={primary} />
+        </>
+      )}
+    </svg>
+  );
 };
 
 export interface SlideMiniatureProps {
@@ -657,6 +623,7 @@ export interface SlideMiniatureProps {
   pageColor?: string;
   decorTheme?: SlideDecorTheme;
   slideIndex?: number;
+  totalSlides?: number;
   thumbWidth: number;
   paddingCss?: string;
   className?: string;
@@ -668,6 +635,7 @@ export const SlideMiniature: React.FC<SlideMiniatureProps> = ({
   pageColor = '#FFFFFF',
   decorTheme = 'none',
   slideIndex = 0,
+  totalSlides = 0,
   thumbWidth,
   paddingCss = '48px 54px',
   className = '',
@@ -700,7 +668,11 @@ export const SlideMiniature: React.FC<SlideMiniatureProps> = ({
           fontFamily: 'Arial, Inter, sans-serif',
         }}
       >
-        <SlideDecorLayer decorTheme={decorTheme} slideIndex={slideIndex} />
+        <SlideDecorLayer
+          decorTheme={decorTheme}
+          slideIndex={slideIndex}
+          totalSlides={totalSlides}
+        />
         <div className="relative z-10 my-auto w-full">{renderMiniBlocks(nodes, darkSlideBg)}</div>
       </div>
     </div>
