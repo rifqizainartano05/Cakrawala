@@ -4997,6 +4997,7 @@ export function App() {
         decorTheme={activeDoc.presentationMeta?.decorTheme}
         slideDecorThemes={activeDoc.presentationMeta?.slideDecorThemes}
         slideSubtitles={activeDoc.presentationMeta?.slideSubtitles}
+        initialSlideIndex={activeSlideIndex}
         onUpdateSlideSubtitles={handleUpdateSlideSubtitles}
         onClose={() => setSlideshowOpen(false)}
       />

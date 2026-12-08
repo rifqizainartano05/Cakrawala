@@ -206,6 +206,8 @@ export interface SlideSubtitleCue {
   id: string;
   startSec: number;
   text: string;
+  slideNumber?: number;
+  isQuestion?: boolean;
 }
 
 export interface PresentationMeta {

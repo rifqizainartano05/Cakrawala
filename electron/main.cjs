@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, Menu, shell, nativeImage, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -84,6 +84,14 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(() => {
+  // Grant microphone capture permissions cleanly for live speech subtitles in Presentation Play mode.
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    if (permission === 'media' || permission === 'audioCapture' || permission === 'microphone') {
+      callback(true);
+      return;
+    }
+    callback(false);
+  });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
