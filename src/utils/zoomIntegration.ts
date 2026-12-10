@@ -3,6 +3,8 @@ export interface CakrawalaMeetingRoom {
   code: string;
   title: string;
   passcode: string;
+  scheduledDate?: string;
+  scheduledTime?: string;
   createdAt: string;
 }
 
@@ -29,7 +31,9 @@ export function generateSelfPasscode(): string {
 export function createCakrawalaMeetingRoom(
   title = 'Rapat Video Cakrawala',
   customCode?: string,
-  customPasscode?: string
+  customPasscode?: string,
+  scheduledDate?: string,
+  scheduledTime?: string
 ): CakrawalaMeetingRoom {
   const normalizedCode = parseSelfMeetingCode(customCode || '') || generateSelfMeetingCode();
   return {
@@ -37,8 +41,24 @@ export function createCakrawalaMeetingRoom(
     code: normalizedCode,
     title: title.trim() || 'Rapat Video Cakrawala',
     passcode: (customPasscode || '').trim() || generateSelfPasscode(),
+    scheduledDate: scheduledDate?.trim() || undefined,
+    scheduledTime: scheduledTime?.trim() || undefined,
     createdAt: new Date().toISOString(),
   };
+}
+
+export function formatMeetingDateLabel(dateStr?: string): string {
+  if (!dateStr) return '';
+  const match = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return dateStr;
+  const [, y, m, d] = match;
+  const dt = new Date(Number(y), Number(m) - 1, Number(d));
+  if (Number.isNaN(dt.getTime())) return dateStr;
+  return dt.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 /** Parses room code (`CKW-123-456`, `?meet=CKW-...`, or `123456`) cleanly. */
@@ -79,8 +99,14 @@ export function formatSelfMeetingInvite(opts: {
   docTitle?: string;
 }): string {
   const shareUrl = buildSelfMeetingShareUrl(opts.room.code, opts.room.passcode);
+  const dateLabel = formatMeetingDateLabel(opts.room.scheduledDate);
+  const scheduleLine =
+    dateLabel || opts.room.scheduledTime
+      ? `Jadwal: ${[dateLabel, opts.room.scheduledTime ? `${opts.room.scheduledTime} WIB` : ''].filter(Boolean).join(' · ')}`
+      : '';
   return [
     `Undangan Video Meeting — ${opts.room.title}`,
+    scheduleLine,
     opts.docTitle ? `Dokumen / Slide: ${opts.docTitle}` : '',
     `Kode Ruang: ${opts.room.code}`,
     `Passcode: ${opts.room.passcode}`,

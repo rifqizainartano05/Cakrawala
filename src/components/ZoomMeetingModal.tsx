@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowRight,
+  Calendar,
   Camera,
   CameraOff,
   Check,
-  Copy,
+  Clock,
   Disc,
-  Link2,
   Maximize2,
   MessageSquare,
   Mic,
@@ -14,9 +15,9 @@ import {
   MonitorUp,
   PictureInPicture2,
   Play,
-  Plus,
   Send,
   Square,
+  UserPlus,
   Users,
   Video,
   X,
@@ -25,6 +26,7 @@ import {
   type CakrawalaMeetingRoom,
   type MeetingChatMessage,
   createCakrawalaMeetingRoom,
+  formatMeetingDateLabel,
   formatSelfMeetingInvite,
   loadSavedMeetingRooms,
   parseSelfMeetingCode,
@@ -132,6 +134,21 @@ function formatClock(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function getTodayIsoDate(): string {
+  const d = new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function getCurrentTimeHm(): string {
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
 export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
   isOpen,
   minimized,
@@ -153,16 +170,22 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
       return createCakrawalaMeetingRoom(docTitle || 'Rapat Video Cakrawala', initialJoinCode);
     }
     if (existing.length > 0) return existing[0];
-    const created = createCakrawalaMeetingRoom(docTitle || 'Rapat Video Cakrawala');
-    saveMeetingRooms([created]);
-    return created;
+    return createCakrawalaMeetingRoom(docTitle || 'Rapat Video Cakrawala');
   });
+
+  // Setup popup state vs active fullscreen meeting stage
+  const [phase, setPhase] = useState<'setup' | 'meeting'>(() =>
+    initialJoinCode ? 'meeting' : 'setup'
+  );
+  const [activityName, setActivityName] = useState('');
+  const [activityDate, setActivityDate] = useState(getTodayIsoDate);
+  const [activityTime, setActivityTime] = useState(getCurrentTimeHm);
 
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [elapsedSec, setElapsedSec] = useState(0);
   const [copiedInvite, setCopiedInvite] = useState(false);
 
-  // Live built-in WebRTC media streams
+  // Built-in media streams
   const [camActive, setCamActive] = useState(false);
   const [micActive, setMicActive] = useState(false);
   const [screenActive, setScreenActive] = useState(false);
@@ -170,22 +193,17 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
   const [mediaNote, setMediaNote] = useState<string | null>(null);
   const [hasRemotePeer, setHasRemotePeer] = useState(false);
 
-  // Chat + serverless P2P signaling state
+  // Live meeting chat state
   const [chatMessages, setChatMessages] = useState<MeetingChatMessage[]>([]);
   const [chatInput, setChatInput] = useState('');
-  const [showP2pPanel, setShowP2pPanel] = useState(false);
-  const [p2pSignalDraft, setP2pSignalDraft] = useState('');
-  const [p2pSignalOut, setP2pSignalOut] = useState('');
 
+  const prevOpenRef = useRef(false);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
-  const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
-
   const camStreamRef = useRef<MediaStream | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
   const screenStreamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
-  const peerConnRef = useRef<RTCPeerConnection | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
 
   const stopAllStreams = useCallback(() => {
@@ -209,10 +227,6 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
       screenStreamRef.current.getTracks().forEach((t) => t.stop());
       screenStreamRef.current = null;
     }
-    if (peerConnRef.current) {
-      peerConnRef.current.close();
-      peerConnRef.current = null;
-    }
     setCamActive(false);
     setMicActive(false);
     setScreenActive(false);
@@ -220,20 +234,44 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
     setHasRemotePeer(false);
   }, []);
 
-  // Rebind video streams whenever toggling between fullscreen and right-docked mini mode.
+  // Reset to setup popup whenever Zoom is newly opened (unless joining via URL ?meet= code).
   useEffect(() => {
-    if (!isOpen) return;
+    if (isOpen && !prevOpenRef.current) {
+      if (initialJoinCode) {
+        setPhase('meeting');
+      } else {
+        const defaultName =
+          docTitle &&
+          docTitle !== 'Untitled Presentation' &&
+          docTitle !== 'Untitled Document' &&
+          docTitle !== 'Untitled Spreadsheet'
+            ? docTitle
+            : '';
+        setActivityName(defaultName);
+        setActivityDate(getTodayIsoDate());
+        setActivityTime(getCurrentTimeHm());
+        setElapsedSec(0);
+        setMediaNote(null);
+        setPhase('setup');
+      }
+    }
+    prevOpenRef.current = isOpen;
+  }, [isOpen, initialJoinCode, docTitle]);
+
+  // Rebind video streams when toggling between fullscreen and right-docked minimize card.
+  useEffect(() => {
+    if (!isOpen || phase !== 'meeting') return;
     if (camActive && camStreamRef.current && localVideoRef.current) {
       localVideoRef.current.srcObject = camStreamRef.current;
     }
     if (screenActive && screenStreamRef.current && screenVideoRef.current) {
       screenVideoRef.current.srcObject = screenStreamRef.current;
     }
-  }, [isOpen, minimized, camActive, screenActive]);
+  }, [isOpen, phase, minimized, camActive, screenActive]);
 
-  // Meeting timer + Escape close (only closes when fullscreen, never steals Esc while minimized).
+  // Meeting timer (active once in fullscreen meeting phase).
   useEffect(() => {
-    if (!isOpen) {
+    if (!isOpen || phase !== 'meeting') {
       stopAllStreams();
       return;
     }
@@ -242,20 +280,24 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
       window.clearInterval(tid);
       stopAllStreams();
     };
-  }, [isOpen, stopAllStreams]);
+  }, [isOpen, phase, stopAllStreams]);
 
+  // Escape closes setup popup OR fullscreen meeting (never steals Esc while minimized).
   useEffect(() => {
-    if (!isOpen || minimized) return;
+    if (!isOpen || (phase === 'meeting' && minimized)) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, minimized, onClose]);
+  }, [isOpen, phase, minimized, onClose]);
 
   // Same-browser BroadcastChannel live chat & presence sync.
   useEffect(() => {
-    if (!isOpen || typeof BroadcastChannel === 'undefined') return;
+    if (!isOpen || phase !== 'meeting' || typeof BroadcastChannel === 'undefined') return;
     const ch = new BroadcastChannel(`cakrawala_meet_${activeRoom.code}`);
     channelRef.current = ch;
     ch.postMessage({ kind: 'presence-join', code: activeRoom.code });
@@ -275,25 +317,33 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
       ch.close();
       channelRef.current = null;
     };
-  }, [isOpen, activeRoom.code]);
+  }, [isOpen, phase, activeRoom.code]);
 
-  const handleCreateNewRoom = useCallback(() => {
-    const newRoom = createCakrawalaMeetingRoom(
-      docTitle && docTitle !== 'Untitled Presentation' && docTitle !== 'Untitled Document'
-        ? `Rapat: ${docTitle}`
-        : 'Rapat Video Cakrawala'
-    );
-    setActiveRoom(newRoom);
-    setSavedRooms((prev) => {
-      const next = [newRoom, ...prev.filter((r) => r.code !== newRoom.code)];
-      saveMeetingRooms(next);
-      return next;
-    });
-    setElapsedSec(0);
-    setChatMessages([]);
-    setP2pSignalOut('');
-    notify(`Ruang rapat baru dibuat (${newRoom.code})`);
-  }, [docTitle, notify]);
+  const handleConfirmSetup = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      const finalTitle = activityName.trim() || 'Rapat Video Cakrawala';
+      const created = createCakrawalaMeetingRoom(
+        finalTitle,
+        undefined,
+        undefined,
+        activityDate,
+        activityTime
+      );
+      setActiveRoom(created);
+      setSavedRooms((prev) => {
+        const next = [created, ...prev.filter((r) => r.code !== created.code)];
+        saveMeetingRooms(next);
+        return next;
+      });
+      setChatMessages([]);
+      setElapsedSec(0);
+      setMediaNote(null);
+      setPhase('meeting');
+      notify(`Rapat "${created.title}" dimulai (${created.code})`);
+    },
+    [activityName, activityDate, activityTime, notify]
+  );
 
   const handleJoinRoomByCode = useCallback(
     (e: React.FormEvent) => {
@@ -432,81 +482,6 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
     setMediaNote(null);
   }, [isRecording, activeRoom.code, notify]);
 
-  const setupPeerConnection = useCallback(() => {
-    if (peerConnRef.current) peerConnRef.current.close();
-    const pc = new RTCPeerConnection({
-      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
-    });
-    const combined = new MediaStream();
-    camStreamRef.current?.getTracks().forEach((t) => combined.addTrack(t));
-    micStreamRef.current?.getTracks().forEach((t) => combined.addTrack(t));
-    combined.getTracks().forEach((track) => pc.addTrack(track, combined));
-
-    pc.ontrack = (ev) => {
-      setHasRemotePeer(true);
-      if (remoteVideoRef.current && ev.streams[0]) {
-        remoteVideoRef.current.srcObject = ev.streams[0];
-      }
-    };
-    peerConnRef.current = pc;
-    return pc;
-  }, []);
-
-  const handleCreateP2pOffer = useCallback(async () => {
-    if (typeof RTCPeerConnection === 'undefined') return;
-    const pc = setupPeerConnection();
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    await new Promise<void>((resolve) => {
-      if (pc.iceGatheringState === 'complete') return resolve();
-      const timeout = window.setTimeout(resolve, 900);
-      pc.onicegatheringstatechange = () => {
-        if (pc.iceGatheringState === 'complete') {
-          window.clearTimeout(timeout);
-          resolve();
-        }
-      };
-    });
-    const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(pc.localDescription))));
-    setP2pSignalOut(encoded);
-    void navigator.clipboard?.writeText(encoded);
-    notify('Kode koneksi P2P dibuat & disalin — berikan ke peserta lain');
-  }, [setupPeerConnection, notify]);
-
-  const handleAcceptP2pSignal = useCallback(async () => {
-    const raw = p2pSignalDraft.trim();
-    if (!raw || typeof RTCPeerConnection === 'undefined') return;
-    try {
-      const desc = JSON.parse(decodeURIComponent(escape(atob(raw)))) as RTCSessionDescriptionInit;
-      if (desc.type === 'offer') {
-        const pc = setupPeerConnection();
-        await pc.setRemoteDescription(desc);
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        await new Promise<void>((resolve) => {
-          if (pc.iceGatheringState === 'complete') return resolve();
-          const timeout = window.setTimeout(resolve, 900);
-          pc.onicegatheringstatechange = () => {
-            if (pc.iceGatheringState === 'complete') {
-              window.clearTimeout(timeout);
-              resolve();
-            }
-          };
-        });
-        const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(pc.localDescription))));
-        setP2pSignalOut(encoded);
-        setP2pSignalDraft('');
-        notify('Kode balasan P2P dibuat — kirim balik ke Host');
-      } else if (desc.type === 'answer' && peerConnRef.current) {
-        await peerConnRef.current.setRemoteDescription(desc);
-        setP2pSignalDraft('');
-        notify('Peserta P2P terhubung langsung!');
-      }
-    } catch {
-      setMediaNote('Kode sinyal P2P tidak valid.');
-    }
-  }, [p2pSignalDraft, setupPeerConnection, notify]);
-
   const handleSendChat = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
@@ -528,15 +503,143 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
     [chatInput, elapsedSec, activeRoom.code]
   );
 
-  const handleCopyInvite = useCallback(() => {
+  const handleInvite = useCallback(() => {
     const text = formatSelfMeetingInvite({ room: activeRoom, docTitle });
     void navigator.clipboard?.writeText(text);
     setCopiedInvite(true);
     window.setTimeout(() => setCopiedInvite(false), 1800);
-    notify('Undangan ruang rapat disalin ke clipboard');
+    notify('Tautan Invite & detail jadwal rapat disalin ke clipboard');
   }, [activeRoom, docTitle, notify]);
 
   if (!isOpen) return null;
+
+  // Step 1: Pre-Meeting Setup Pop-up (Nama Kegiatan, Tanggal, Waktu -> Lanjutkan)
+  if (phase === 'setup') {
+    return (
+      <div
+        data-testid="zoom-setup-modal"
+        className="no-print fixed inset-0 z-[125] flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px]"
+      >
+        <form
+          onSubmit={handleConfirmSetup}
+          className="w-full max-w-[440px] overflow-hidden rounded-xl border border-[#242834] bg-[#111318] text-slate-100 shadow-2xl"
+        >
+          <header className="flex items-center justify-between border-b border-[#242834] bg-[#161922] px-5 py-3.5">
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2D8CFF] text-white">
+                <Video className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold tracking-tight text-white">
+                  Buat Jadwal Rapat
+                </h2>
+                <p className="text-[11px] text-slate-400">
+                  Isi detail kegiatan sebelum masuk ke ruang full layar
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              data-testid="zoom-setup-close-btn"
+              onClick={onClose}
+              title="Tutup"
+              className="flex h-7 w-7 items-center justify-center rounded border border-[#242834] bg-[#111318] text-slate-400 transition-colors hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-300"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </header>
+
+          <div className="space-y-4 p-5">
+            <div>
+              <label
+                htmlFor="zoom-activity-name"
+                className="mb-1.5 block text-[11px] font-semibold tracking-wide text-slate-300 uppercase"
+              >
+                Nama Kegiatan
+              </label>
+              <input
+                id="zoom-activity-name"
+                type="text"
+                autoFocus
+                data-testid="zoom-activity-name-input"
+                value={activityName}
+                onChange={(e) => setActivityName(e.target.value)}
+                placeholder="Contoh: Rapat Evaluasi & Presentasi Tim"
+                className="h-10 w-full rounded-lg border border-[#242834] bg-[#0A0B0E] px-3 text-xs text-white placeholder:text-slate-600 focus:border-[#2D8CFF] focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="zoom-activity-date"
+                  className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-slate-300 uppercase"
+                >
+                  <Calendar className="h-3.5 w-3.5 text-[#60A5FA]" />
+                  Tanggal
+                </label>
+                <input
+                  id="zoom-activity-date"
+                  type="date"
+                  data-testid="zoom-activity-date-input"
+                  value={activityDate}
+                  onChange={(e) => setActivityDate(e.target.value)}
+                  style={{ colorScheme: 'dark' }}
+                  className="h-10 w-full rounded-lg border border-[#242834] bg-[#0A0B0E] px-3 text-xs text-white focus:border-[#2D8CFF] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="zoom-activity-time"
+                  className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-slate-300 uppercase"
+                >
+                  <Clock className="h-3.5 w-3.5 text-[#60A5FA]" />
+                  Waktu
+                </label>
+                <input
+                  id="zoom-activity-time"
+                  type="time"
+                  data-testid="zoom-activity-time-input"
+                  value={activityTime}
+                  onChange={(e) => setActivityTime(e.target.value)}
+                  style={{ colorScheme: 'dark' }}
+                  className="h-10 w-full rounded-lg border border-[#242834] bg-[#0A0B0E] px-3 text-xs text-white focus:border-[#2D8CFF] focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
+          <footer className="flex items-center justify-end gap-2 border-t border-[#242834] bg-[#14171F] px-5 py-3.5">
+            <button
+              type="button"
+              data-testid="zoom-setup-cancel-btn"
+              onClick={onClose}
+              className="rounded-lg border border-[#242834] bg-[#181B22] px-4 py-2 text-xs font-medium text-slate-300 transition-colors hover:border-slate-500 hover:text-white"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              data-testid="zoom-setup-continue-btn"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#2D8CFF] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#1E7CE8]"
+            >
+              <span>Lanjutkan</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </footer>
+        </form>
+      </div>
+    );
+  }
+
+  const formattedDate = formatMeetingDateLabel(activeRoom.scheduledDate);
+  const scheduleSummary = [
+    formattedDate,
+    activeRoom.scheduledTime ? `${activeRoom.scheduledTime} WIB` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   // Minimized Mode: Compact Broadcast Card Docked Strictly on the Right Side with Expand + Close Icon
   if (minimized) {
@@ -595,11 +698,14 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
               className="h-full w-full -scale-x-100 object-cover"
             />
           ) : (
-            <div className="text-center">
+            <div className="px-4 text-center">
               <div className="mx-auto mb-1 flex h-10 w-10 items-center justify-center rounded-full border border-[#242834] bg-[#181C26] text-xs font-bold text-[#60A5FA]">
                 YOU
               </div>
-              <p className="text-[11px] font-medium text-slate-300">{activeRoom.title}</p>
+              <p className="truncate text-[11px] font-medium text-slate-200">{activeRoom.title}</p>
+              {scheduleSummary && (
+                <p className="mt-0.5 text-[10px] text-slate-400">{scheduleSummary}</p>
+              )}
             </div>
           )}
         </div>
@@ -642,7 +748,7 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
     );
   }
 
-  // Fullscreen Mode (`fixed inset-0`): Architectural Broadcast Studio Design
+  // Fullscreen Mode (`fixed inset-0 z-[120]`): Architectural Broadcast Studio Design
   return (
     <div
       data-testid="zoom-meeting-modal"
@@ -651,12 +757,15 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
     >
       {/* Top Studio Bar */}
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-[#242834] bg-[#111318] px-5">
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#2D8CFF] text-white">
             <Video className="h-4 w-4" />
           </div>
-          <div className="flex items-center gap-2.5 min-w-0">
-            <h2 className="truncate text-xs font-semibold tracking-tight text-white">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <h2
+              data-testid="zoom-room-title"
+              className="truncate text-xs font-semibold tracking-tight text-white"
+            >
               {activeRoom.title}
             </h2>
             <span className="inline-flex items-center gap-1.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-emerald-300">
@@ -669,11 +778,17 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
             >
               {activeRoom.code}
             </span>
-            <span className="hidden font-mono text-[10.5px] text-slate-400 sm:inline">
+            {scheduleSummary && (
+              <span
+                data-testid="zoom-schedule-badge"
+                className="hidden items-center gap-1.5 rounded border border-[#242834] bg-[#181B22] px-2 py-0.5 text-[10.5px] text-slate-300 md:inline-flex"
+              >
+                <Calendar className="h-3 w-3 text-[#60A5FA]" />
+                <span>{scheduleSummary}</span>
+              </span>
+            )}
+            <span className="hidden font-mono text-[10.5px] text-slate-400 xl:inline">
               Passcode: {activeRoom.passcode}
-            </span>
-            <span className="hidden rounded border border-[#242834] px-1.5 py-0.5 text-[10px] text-slate-400 md:inline">
-              Buatan Sendiri (Tanpa API Key)
             </span>
           </div>
         </div>
@@ -681,25 +796,17 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
-            data-testid="zoom-create-room-btn"
-            onClick={handleCreateNewRoom}
-            className="inline-flex h-7 items-center gap-1 rounded bg-[#2D8CFF] px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#1E7CE8]"
-          >
-            <Plus className="h-3.5 w-3.5" /> Buat Ruang Baru
-          </button>
-          <button
-            type="button"
             data-testid="zoom-copy-invite-btn"
-            onClick={handleCopyInvite}
-            className="inline-flex h-7 items-center gap-1 rounded border border-[#242834] bg-[#181B22] px-2.5 text-[11px] font-medium text-slate-200 transition-colors hover:border-[#374151] hover:bg-[#1E222B]"
+            onClick={handleInvite}
+            className="inline-flex h-7 items-center gap-1.5 rounded bg-[#2D8CFF] px-3 text-[11px] font-semibold text-white transition-colors hover:bg-[#1E7CE8]"
           >
             {copiedInvite ? (
               <>
-                <Check className="h-3 w-3 text-emerald-400" /> Tersalin
+                <Check className="h-3.5 w-3.5" /> Tersalin
               </>
             ) : (
               <>
-                <Copy className="h-3 w-3" /> Salin Undangan
+                <UserPlus className="h-3.5 w-3.5" /> Invite
               </>
             )}
           </button>
@@ -775,13 +882,6 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
                   muted
                   className="h-full w-full object-contain bg-black"
                 />
-              ) : hasRemotePeer ? (
-                <video
-                  ref={remoteVideoRef}
-                  autoPlay
-                  playsInline
-                  className="h-full w-full object-cover"
-                />
               ) : (
                 <div className="max-w-xs px-6 text-center">
                   <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-[#242834] bg-[#181B22] text-slate-500">
@@ -791,7 +891,9 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
                     Panggung Peserta ({activeRoom.code})
                   </p>
                   <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                    Bagikan kode ruang atau hubungkan peserta melalui Koneksi P2P WebRTC di panel kanan.
+                    {hasRemotePeer
+                      ? 'Peserta terhubung di ruang ini. Mulai bicara atau aktifkan Share Layar.'
+                      : 'Klik tombol Invite di atas untuk membagikan kode ruang dan jadwal rapat ini.'}
                   </p>
                 </div>
               )}
@@ -895,10 +997,7 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
                 <button
                   type="button"
                   data-testid="zoom-start-play-btn"
-                  onClick={() => {
-                    onToggleMinimize();
-                    onStartSlidePlayForZoom();
-                  }}
+                  onClick={onStartSlidePlayForZoom}
                   className="inline-flex items-center gap-1.5 rounded-md bg-[#2D8CFF] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1E7CE8]"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" /> Play Slide
@@ -908,7 +1007,7 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
           </div>
         </main>
 
-        {/* Right Studio Inspector Rail: Join Code, Serverless P2P & Live Chat */}
+        {/* Right Studio Inspector Rail: Join Code & Live Chat (No manual P2P SDP drawer) */}
         <aside className="flex h-72 w-full shrink-0 flex-col border-t border-[#242834] bg-[#111318] lg:h-auto lg:w-[340px] lg:border-t-0 lg:border-l">
           <form onSubmit={handleJoinRoomByCode} className="border-b border-[#242834] p-3.5">
             <label className="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
@@ -932,57 +1031,6 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
               </button>
             </div>
           </form>
-
-          <div className="border-b border-[#242834]">
-            <button
-              type="button"
-              onClick={() => setShowP2pPanel((v) => !v)}
-              className="flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-medium text-slate-200 hover:bg-white/[0.03]"
-            >
-              <span className="inline-flex items-center gap-2">
-                <Link2 className="h-3.5 w-3.5 text-[#60A5FA]" /> Koneksi P2P (WebRTC Langsung)
-              </span>
-              <span className="font-mono text-[10px] text-slate-400">
-                {showP2pPanel ? 'Tutup' : 'Buka'}
-              </span>
-            </button>
-            {showP2pPanel && (
-              <div className="space-y-2 px-3.5 pb-3.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => void handleCreateP2pOffer()}
-                  className="w-full rounded border border-[#2D8CFF]/40 bg-[#2D8CFF]/15 px-2.5 py-1.5 text-[11px] font-medium text-[#60A5FA] hover:bg-[#2D8CFF]/25"
-                >
-                  1. Buat & Salin Kode P2P (Host)
-                </button>
-                {p2pSignalOut && (
-                  <textarea
-                    readOnly
-                    rows={2}
-                    value={p2pSignalOut}
-                    onClick={(e) => (e.target as HTMLTextAreaElement).select()}
-                    className="w-full resize-none rounded border border-[#242834] bg-[#0A0B0E] p-1.5 font-mono text-[9.5px] text-sky-200"
-                  />
-                )}
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={p2pSignalDraft}
-                    onChange={(e) => setP2pSignalDraft(e.target.value)}
-                    placeholder="2. Tempel kode Offer/Answer P2P..."
-                    className="min-w-0 flex-1 rounded border border-[#242834] bg-[#0A0B0E] px-2 py-1 text-[11px] text-white outline-none focus:border-[#2D8CFF]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void handleAcceptP2pSignal()}
-                    className="rounded bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950"
-                  >
-                    Sambung
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
 
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex items-center gap-2 border-b border-[#242834] px-3.5 py-2 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
