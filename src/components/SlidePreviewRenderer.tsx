@@ -1,5 +1,6 @@
 import React from 'react';
 import type { JSONContent } from '@tiptap/core';
+import { getSlideTransformReactStyle } from '../editor/extensions/SlideTransform';
 import type { SlideDecorTheme, SlideTransitionEffect } from '../types/document';
 
 export interface SlideTransitionOption {
@@ -134,6 +135,7 @@ export const renderMiniBlocks = (
 
   return nodes.map((node, idx) => {
     if (node.type === 'pageBreak') return null;
+    const txStyle = getSlideTransformReactStyle(node.attrs);
 
     if (node.type === 'heading') {
       const lvl = Number(node.attrs?.level || 1);
@@ -150,6 +152,7 @@ export const renderMiniBlocks = (
             marginBottom: '10px',
             color: effectiveDark ? '#F8FAFC' : '#0F172A',
             textAlign: (node.attrs?.textAlign as React.CSSProperties['textAlign']) || 'left',
+            ...txStyle,
           }}
         >
           {renderMiniInline(node.content, effectiveDark)}
@@ -167,6 +170,7 @@ export const renderMiniBlocks = (
             marginBottom: cellSurfaceBg ? '4px' : '8px',
             color: effectiveDark ? '#E2E8F0' : '#1E293B',
             textAlign: (node.attrs?.textAlign as React.CSSProperties['textAlign']) || 'left',
+            ...txStyle,
           }}
         >
           {renderMiniInline(node.content, effectiveDark)}
@@ -177,7 +181,7 @@ export const renderMiniBlocks = (
     if (node.type === 'bulletList' || node.type === 'orderedList' || node.type === 'taskList') {
       const isOrdered = node.type === 'orderedList';
       return (
-        <div key={`list-${idx}`} style={{ marginBottom: '8px', paddingLeft: '18px' }}>
+        <div key={`list-${idx}`} style={{ marginBottom: '8px', paddingLeft: '18px', ...txStyle }}>
           {(node.content || []).map((li, liIdx) => (
             <div
               key={`li-${liIdx}`}
@@ -215,6 +219,7 @@ export const renderMiniBlocks = (
             fontStyle: 'italic',
             opacity: 0.9,
             marginBottom: '10px',
+            ...txStyle,
           }}
         >
           {renderMiniBlocks(node.content, effectiveDark)}
@@ -275,6 +280,7 @@ export const renderMiniBlocks = (
               padding: '12px 14px',
               margin: '8px 0',
               backgroundColor: 'transparent',
+              ...txStyle,
             }}
           >
             {renderMiniBlocks(node.content, effectiveDark)}
@@ -293,6 +299,7 @@ export const renderMiniBlocks = (
               margin: '6px 0 12px 0',
               maxWidth: '72%',
               flexWrap: 'wrap',
+              ...txStyle,
             }}
           >
             <div
@@ -351,6 +358,7 @@ export const renderMiniBlocks = (
                   : '8px auto'
                 : '0 0 10px 0',
             textAlign: (isPill || isOutlinePill) && align !== 'left' ? 'center' : undefined,
+            ...txStyle,
           }}
         >
           {renderMiniBlocks(node.content, pillDark, bgCol)}
@@ -366,6 +374,7 @@ export const renderMiniBlocks = (
             border: 'none',
             borderTop: `2px solid ${effectiveDark ? '#475569' : '#CBD5E1'}`,
             margin: '12px 0',
+            ...txStyle,
           }}
         />
       );
@@ -393,6 +402,7 @@ export const renderMiniBlocks = (
               maxHeight: cellSurfaceBg ? '240px' : '260px',
               objectFit: 'contain',
               borderRadius: '6px',
+              ...txStyle,
             }}
           />
         </div>
@@ -412,6 +422,7 @@ export const renderMiniBlocks = (
             marginBottom: '10px',
             fontSize: '13.5px',
             tableLayout: 'fixed',
+            ...txStyle,
           }}
         >
           <tbody>

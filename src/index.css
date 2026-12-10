@@ -1073,6 +1073,32 @@
   min-height: auto !important;
 }
 
+[data-doc-kind="presentation"] .cakrawala-editor .ProseMirror .tableWrapper {
+  overflow: visible !important;
+}
+
+[data-doc-kind="presentation"] .cakrawala-editor .ProseMirror [data-slide-x],
+[data-doc-kind="presentation"] .cakrawala-editor .ProseMirror [data-slide-y],
+[data-doc-kind="presentation"] .cakrawala-editor .ProseMirror [data-slide-scale] {
+  transform: translate(var(--slide-tx, 0px), var(--slide-ty, 0px)) scale(var(--slide-scale, 1));
+  transform-origin: center center;
+}
+
+[data-doc-kind="presentation"] .cakrawala-editor .ProseMirror [data-slide-w],
+[data-doc-kind="presentation"] .cakrawala-editor .ProseMirror table[data-borderless="true"][data-slide-w] {
+  width: var(--slide-w) !important;
+  max-width: 100% !important;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+[data-doc-kind="presentation"][data-slide-tool="select"] .cakrawala-editor .ProseMirror > *:hover,
+[data-doc-kind="presentation"][data-slide-tool="select"] .cakrawala-editor .ProseMirror img:hover {
+  outline: 1.5px dashed rgba(37, 99, 235, 0.45);
+  outline-offset: 2px;
+  cursor: move;
+}
+
 .slide-anim-fade {
   animation: slideFadeIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }

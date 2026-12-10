@@ -7,6 +7,8 @@ import {
   AlignRight,
   Bold,
   ChevronDown,
+  GripVertical,
+  Heading2,
   Image as ImageIcon,
   Italic,
   Link2,
@@ -21,12 +23,18 @@ import {
   Redo2,
   RemoveFormatting,
   Search,
+  Square,
   Strikethrough,
   Table2,
+  Type,
   Underline,
   Undo2,
   ZoomIn,
 } from 'lucide-react';
+import {
+  SLIDE_DRAG_ELEMENT_MIME,
+  type SlideDraggableElementKind,
+} from './SlideInteractiveOverlay';
 import {
   FONT_FAMILIES,
   FONT_SIZES,
@@ -65,6 +73,9 @@ interface PresentationToolbarProps {
   onStartSlideshow: () => void;
   onOpenImage: () => void;
   onOpenLink: () => void;
+  activeTool?: 'select' | 'text';
+  onChangeActiveTool?: (tool: 'select' | 'text') => void;
+  onQuickInsertSlideElement?: (kind: SlideDraggableElementKind) => void;
 }
 
 type PptMenuKey =
@@ -107,9 +118,17 @@ export const PresentationToolbar: React.FC<PresentationToolbarProps> = ({
   onStartSlideshow,
   onOpenImage,
   onOpenLink,
+  activeTool: controlledTool,
+  onChangeActiveTool,
+  onQuickInsertSlideElement,
 }) => {
   const [openMenu, setOpenMenu] = useState<PptMenuKey>(null);
-  const [activeTool, setActiveTool] = useState<'select' | 'text'>('select');
+  const [internalTool, setInternalTool] = useState<'select' | 'text'>('select');
+  const activeTool = controlledTool ?? internalTool;
+  const setActiveTool = (next: 'select' | 'text') => {
+    setInternalTool(next);
+    onChangeActiveTool?.(next);
+  };
   const toolbarRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -136,7 +155,7 @@ export const PresentationToolbar: React.FC<PresentationToolbarProps> = ({
   const toggle = (k: PptMenuKey) => setOpenMenu((p) => (p === k ? null : k));
 
   const btnCls = (active = false, disabled = false) =>
-    `inline-flex h-[24px] min-w-[24px] items-center justify-center gap-1 rounded-[4px] px-1.5 text-[11.5px] font-medium transition-colors ${
+    `inline-flex h-[24px] min-w-[22px] shrink-0 items-center justify-center gap-0.5 rounded-[4px] px-1 text-[11px] font-medium transition-colors ${
       disabled
         ? 'cursor-not-allowed opacity-35'
         : active
@@ -144,7 +163,7 @@ export const PresentationToolbar: React.FC<PresentationToolbarProps> = ({
         : 'text-[var(--ide-text-secondary)] hover:bg-[var(--ide-bg-hover)] hover:text-[var(--ide-text)]'
     }`;
 
-  const divider = <span className="mx-1 h-4 w-px shrink-0 bg-[var(--ide-border)]" />;
+  const divider = <span className="mx-0.5 h-4 w-px shrink-0 bg-[var(--ide-border)]" />;
 
   const activeTextStyle = editor?.getAttributes('textStyle') || {};
   const activeFontSize = activeTextStyle.fontSize
@@ -173,7 +192,7 @@ export const PresentationToolbar: React.FC<PresentationToolbarProps> = ({
       data-testid="presentation-toolbar"
       className="no-print relative z-30 select-none border-b border-[var(--ide-border)] bg-[var(--ide-bg-sidebar)] px-2.5 py-1"
     >
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-0.5">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-0.5 whitespace-nowrap">
         {/* Search, + New Slide ▾, Sparkle Slide template */}
         <button type="button" onClick={onOpenFind} title="Cari dalam slide (Ctrl+F)" className={btnCls()}>
           <Search className="h-3.5 w-3.5" />
@@ -322,11 +341,12 @@ export const PresentationToolbar: React.FC<PresentationToolbarProps> = ({
 
         {divider}
 
-        {/* Select Cursor, Text Box (Tт), Shapes & Objects (○□), Line (╲▾), Add Comment */}
+        {/* Select & Drag/Resize Cursor, Text Box (Tт), Shapes & Objects (○□), Line (╲▾), Add Comment */}
         <button
           type="button"
+          data-testid="ppt-tool-select"
           onClick={() => setActiveTool('select')}
-          title="Pilih"
+          title="Pilih, Seret & Ubah Ukuran Elemen"
           className={btnCls(activeTool === 'select')}
         >
           <MousePointer className="h-3.5 w-3.5" />
@@ -334,12 +354,13 @@ export const PresentationToolbar: React.FC<PresentationToolbarProps> = ({
 
         <button
           type="button"
+          data-testid="ppt-tool-text"
           disabled={!canEdit}
           onClick={() => {
             setActiveTool('text');
             editor?.chain().focus().run();
           }}
-          title="Kotak teks & pemformatan teks slide"
+          title="Ketik & Format Teks Slide"
           className={btnCls(activeTool === 'text', !canEdit)}
         >
           <svg viewBox="0 0 18 16" fill="none" className="h-3.5 w-4" aria-hidden="true">
@@ -589,17 +610,70 @@ export const PresentationToolbar: React.FC<PresentationToolbarProps> = ({
           )}
         </div>
 
-        {/* Play Action on right */}
+        {/* Play Action pinned cleanly on Row 1 right */}
         <button
           type="button"
           data-testid="ppt-present-btn"
           onClick={onStartSlideshow}
           title="Mulai Slideshow (F5)"
-          className="ml-auto inline-flex h-[24px] items-center gap-1 rounded-[4px] bg-[var(--ide-accent)] px-3 text-[11px] font-semibold text-white transition hover:bg-[var(--ide-accent-hover)]"
+          className="ml-auto inline-flex h-[24px] shrink-0 items-center gap-1 rounded-[4px] bg-[var(--ide-accent)] px-3 text-[11px] font-semibold text-white transition hover:bg-[var(--ide-accent-hover)]"
         >
           <Play className="h-2.5 w-2.5 fill-current" /> Play
         </button>
       </div>
+
+      {/* Row 2: Dedicated Drag-and-Drop Slide Elements Tray (zero clipping, clear hint) */}
+      {canEdit && (
+        <div
+          data-testid="ppt-drag-palette"
+          className="mx-auto mt-1 flex max-w-[1440px] flex-wrap items-center justify-between gap-2 border-t border-[var(--ide-border)] pt-1"
+        >
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="mr-1 text-[10px] font-medium uppercase tracking-wider text-[var(--ide-text-muted)]">
+              Seret ke Slide:
+            </span>
+            {(
+              [
+                { kind: 'text', label: 'Teks', icon: <Type className="h-3 w-3" /> },
+                { kind: 'heading', label: 'Judul', icon: <Heading2 className="h-3 w-3" /> },
+                { kind: 'card', label: 'Kartu', icon: <Square className="h-3 w-3" /> },
+                { kind: 'list', label: 'Poin', icon: <List className="h-3 w-3" /> },
+                { kind: 'table', label: 'Tabel', icon: <Table2 className="h-3 w-3" /> },
+                { kind: 'image', label: 'Gambar', icon: <ImageIcon className="h-3 w-3" /> },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.kind}
+                type="button"
+                draggable
+                data-testid={`ppt-drag-chip-${item.kind}`}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(SLIDE_DRAG_ELEMENT_MIME, item.kind);
+                  e.dataTransfer.effectAllowed = 'copy';
+                }}
+                onClick={() => {
+                  if (item.kind === 'image') {
+                    onOpenImage();
+                  } else {
+                    onQuickInsertSlideElement?.(item.kind);
+                  }
+                }}
+                title={`Tarik ke kanvas slide (Drag & Drop) atau klik untuk menambah ${item.label}`}
+                className="inline-flex h-[22px] shrink-0 cursor-grab items-center gap-1 rounded-[4px] border border-[var(--ide-border)] bg-[var(--ide-bg-app)] px-2 text-[10.5px] font-medium text-[var(--ide-text-secondary)] transition-colors hover:border-[var(--ide-accent)] hover:text-[var(--ide-text)] active:cursor-grabbing"
+              >
+                <GripVertical className="h-2.5 w-2.5 shrink-0 opacity-50" />
+                {item.icon}
+                <span>{item.label}</span>
+              </button>
+            ))}
+          </div>
+          <span className="hidden text-[10px] text-[var(--ide-text-muted)] xl:inline">
+            {activeTool === 'select'
+              ? 'Klik elemen · Seret pindah posisi · Tarik sudut untuk kecil/besarkan'
+              : 'Mode ketik aktif · Klik 2x elemen atau ikon kursor untuk geser'}
+          </span>
+        </div>
+      )}
 
       {/* Contextual Text Formatting Row (shown when Text Box tool Tт is active) */}
       {canEdit && activeTool === 'text' && (

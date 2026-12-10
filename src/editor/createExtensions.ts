@@ -19,6 +19,7 @@ import { CustomImage } from './extensions/CustomImage';
 import { CustomHorizontalRule } from './extensions/CustomHorizontalRule';
 import { CustomTable, CustomTableCell, CustomTableHeader } from './extensions/CustomTableCell';
 import { Pagination } from './extensions/Pagination';
+import { SlideTransform } from './extensions/SlideTransform';
 
 export function createEditorExtensions(
   includeInteractive = true,
@@ -59,6 +60,7 @@ export function createEditorExtensions(
     PageBreak,
     Callout,
     CommentMark,
+    SlideTransform,
   ];
 
   if (includeInteractive) {

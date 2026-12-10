@@ -23,6 +23,11 @@ import {
 import { PresentationSlideshowModal } from './components/PresentationSlideshowModal';
 import { NewBlankChooserModal } from './components/NewBlankChooserModal';
 import { SlideDecorLayer, isDarkHexColor } from './components/SlidePreviewRenderer';
+import {
+  SlideInteractiveOverlay,
+  buildInsertedSlideNodeJson,
+  type SlideDraggableElementKind,
+} from './components/SlideInteractiveOverlay';
 import { EditorRuler } from './components/EditorRuler';
 import { InspectorSidebar, type RightInspectorTab } from './components/InspectorSidebar';
 import { BottomPanel } from './components/BottomPanel';
@@ -301,6 +306,7 @@ export function App() {
   const [showRuler, setShowRuler] = useState(true);
   const [spellcheck, setSpellcheck] = useState(true);
   const [focusMode, setFocusMode] = useState(false);
+  const [slideActiveTool, setSlideActiveTool] = useState<'select' | 'text'>('select');
 
   const [leftSidebarOpen, setLeftSidebarOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 900 : true
@@ -2660,6 +2666,18 @@ export function App() {
     [editor, mode, recordPageSetupHistory, updateActiveDoc, loadActiveSlideIntoEditor, notify]
   );
 
+  const handleQuickInsertSlideElement = useCallback(
+    (kind: SlideDraggableElementKind) => {
+      if (!editor || mode !== 'editing' || activeDocRef.current.docKind !== 'presentation') return;
+      const nodeJson = buildInsertedSlideNodeJson(kind);
+      const insertPos = editor.state.doc.content.size;
+      const tr = editor.state.tr.insert(insertPos, editor.schema.nodeFromJSON(nodeJson));
+      editor.view.dispatch(tr);
+      notify(`Elemen "${kind}" ditambahkan — seret untuk pindah atau tarik sudut untuk ubah ukuran`);
+    },
+    [editor, mode, notify]
+  );
+
   const handleApplySingleSlidePreset = useCallback(
     (tpl: SlideDesignTemplate, templateSlideIdx: number) => {
       if (!editor || mode !== 'editing' || activeDocRef.current.docKind !== 'presentation') return;
@@ -4224,6 +4242,9 @@ export function App() {
                   onStartSlideshow={() => setSlideshowOpen(true)}
                   onOpenImage={() => mode === 'editing' && setImageDialogOpen(true)}
                   onOpenLink={() => mode === 'editing' && setLinkDialogOpen(true)}
+                  activeTool={slideActiveTool}
+                  onChangeActiveTool={setSlideActiveTool}
+                  onQuickInsertSlideElement={handleQuickInsertSlideElement}
                 />
               ) : (
                 <FormattingToolbar
@@ -4403,10 +4424,11 @@ export function App() {
                       <div
                         ref={paperRef}
                         data-doc-kind={activeDoc.docKind || 'document'}
+                        data-slide-tool={isPresentation ? slideActiveTool : undefined}
                         style={{
                           width: `${paperWidthPx}px`,
                           ...(isPresentation
-                            ? { height: `${paperMinHeightPx}px`, overflowY: 'auto' as const }
+                            ? { height: `${paperMinHeightPx}px`, overflow: 'visible' as const }
                             : {
                                 minHeight: `${
                                   measuredPageCount * paperMinHeightPx +
@@ -4505,6 +4527,19 @@ export function App() {
                         >
                           <EditorContent editor={editor} />
                         </div>
+
+                        {isPresentation && mode === 'editing' && (
+                          <SlideInteractiveOverlay
+                            editor={editor}
+                            editorTick={editorTick}
+                            scale={effectiveScale}
+                            paperRef={paperRef}
+                            activeTool={slideActiveTool}
+                            onSwitchToTextTool={() => setSlideActiveTool('text')}
+                            onRequestImageUpload={() => setImageDialogOpen(true)}
+                            notify={notify}
+                          />
+                        )}
                       </div>
                     </div>
                   )}
