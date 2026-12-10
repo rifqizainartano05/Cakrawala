@@ -1,118 +1,109 @@
-export interface ParsedZoomMeeting {
-  meetingId: string;
-  formattedId: string;
-  passcode: string;
-  webJoinUrl: string;
-  appJoinUrl: string;
-  originalUrl: string;
-}
-
-export interface ZoomSavedRoom {
+export interface CakrawalaMeetingRoom {
   id: string;
+  code: string;
   title: string;
-  meetingId: string;
-  passcode?: string;
-  originalUrl?: string;
-  savedAt: string;
+  passcode: string;
+  createdAt: string;
 }
 
-const ZOOM_ROOMS_STORAGE = 'cakrawala_zoom_rooms_v1';
-
-/** Formats digits cleanly into standard Zoom spacing (`xxx xxxx xxxx`). */
-export function formatZoomMeetingId(digits: string): string {
-  const clean = digits.replace(/\D/g, '');
-  if (clean.length === 10) {
-    return `${clean.slice(0, 3)} ${clean.slice(3, 6)} ${clean.slice(6)}`;
-  }
-  if (clean.length === 11) {
-    return `${clean.slice(0, 3)} ${clean.slice(3, 7)} ${clean.slice(7)}`;
-  }
-  return clean;
+export interface MeetingChatMessage {
+  id: string;
+  sender: string;
+  text: string;
+  timeLabel: string;
 }
 
-/**
- * Parses a Zoom meeting link (`zoom.us/j/...`, `us05web.zoom.us/j/...`, `zoommtg://...`)
- * or raw numeric Meeting ID into ready-to-launch Zoom Web & Native App URLs.
- */
-export function parseZoomMeetingInput(
-  rawInput: string,
-  passcodeInput = ''
-): ParsedZoomMeeting | null {
-  const trimmed = rawInput.trim();
-  if (!trimmed) return null;
+const SELF_MEET_STORAGE = 'cakrawala_self_meetings_v1';
 
-  let meetingDigits = '';
-  let extractedPwd = passcodeInput.trim();
+/** Generates a readable Cakrawala room code (`CKW-XXX-XXX`) without external APIs. */
+export function generateSelfMeetingCode(): string {
+  const part1 = String(Math.floor(100 + Math.random() * 900));
+  const part2 = String(Math.floor(100 + Math.random() * 900));
+  return `CKW-${part1}-${part2}`;
+}
 
-  if (/^zoommtg:/i.test(trimmed) || /^https?:\/\//i.test(trimmed)) {
-    try {
-      const normalized = trimmed.replace(/^zoommtg:/i, 'https:');
-      const u = new URL(normalized);
-      const pwdParam = u.searchParams.get('pwd');
-      if (!extractedPwd && pwdParam) extractedPwd = pwdParam;
-      const confno = u.searchParams.get('confno');
-      if (confno) {
-        meetingDigits = confno.replace(/\D/g, '');
-      } else {
-        const pathMatch = u.pathname.match(/\/(?:j|wc\/join|s)\/(\d{9,11})/);
-        if (pathMatch) meetingDigits = pathMatch[1];
-      }
-    } catch {
-      const fallbackMatch = trimmed.match(/(\d{9,11})/);
-      if (fallbackMatch) meetingDigits = fallbackMatch[1];
-    }
-  } else {
-    meetingDigits = trimmed.replace(/\D/g, '');
-  }
+export function generateSelfPasscode(): string {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
 
-  if (meetingDigits.length < 9 || meetingDigits.length > 11) {
-    return null;
-  }
-
-  const pwdQuery = extractedPwd ? `?pwd=${encodeURIComponent(extractedPwd)}` : '';
-  const appPwdQuery = extractedPwd ? `&pwd=${encodeURIComponent(extractedPwd)}` : '';
-
+export function createCakrawalaMeetingRoom(
+  title = 'Rapat Video Cakrawala',
+  customCode?: string,
+  customPasscode?: string
+): CakrawalaMeetingRoom {
+  const normalizedCode = parseSelfMeetingCode(customCode || '') || generateSelfMeetingCode();
   return {
-    meetingId: meetingDigits,
-    formattedId: formatZoomMeetingId(meetingDigits),
-    passcode: extractedPwd,
-    webJoinUrl: `https://zoom.us/wc/join/${meetingDigits}${pwdQuery}`,
-    appJoinUrl: `zoommtg://zoom.us/join?confno=${meetingDigits}${appPwdQuery}`,
-    originalUrl: /^https?:\/\//i.test(trimmed)
-      ? trimmed
-      : `https://zoom.us/j/${meetingDigits}${pwdQuery}`,
+    id: `meet-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    code: normalizedCode,
+    title: title.trim() || 'Rapat Video Cakrawala',
+    passcode: (customPasscode || '').trim() || generateSelfPasscode(),
+    createdAt: new Date().toISOString(),
   };
 }
 
-export function formatZoomInviteText(opts: {
-  roomTitle: string;
-  docTitle?: string;
-  meeting: ParsedZoomMeeting;
-}): string {
-  const lines = [
-    `Undangan Zoom Meeting — ${opts.roomTitle.trim() || opts.docTitle || 'Cakrawala'}`,
-    opts.docTitle ? `Materi: ${opts.docTitle}` : '',
-    `Link Rapat: ${opts.meeting.originalUrl}`,
-    `Meeting ID: ${opts.meeting.formattedId}`,
-    opts.meeting.passcode ? `Passcode: ${opts.meeting.passcode}` : '',
-  ].filter(Boolean);
-  return lines.join('\n');
+/** Parses room code (`CKW-123-456`, `?meet=CKW-...`, or `123456`) cleanly. */
+export function parseSelfMeetingCode(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  try {
+    if (/^https?:\/\//i.test(trimmed)) {
+      const u = new URL(trimmed);
+      const q = u.searchParams.get('meet');
+      if (q) return parseSelfMeetingCode(q);
+    }
+  } catch {
+    // ignore URL parse error
+  }
+
+  const ckw = trimmed.toUpperCase().match(/CKW[- ]?(\d{3})[- ]?(\d{3})/);
+  if (ckw) return `CKW-${ckw[1]}-${ckw[2]}`;
+
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length >= 6 && digits.length <= 11) {
+    return `CKW-${digits.slice(0, 3)}-${digits.slice(3, 6)}`;
+  }
+  return null;
 }
 
-export function loadSavedZoomRooms(): ZoomSavedRoom[] {
+export function buildSelfMeetingShareUrl(code: string, passcode?: string): string {
+  if (typeof window === 'undefined') return `?meet=${code}`;
+  const base = `${window.location.origin}${window.location.pathname}`;
+  const params = new URLSearchParams({ meet: code });
+  if (passcode) params.set('pwd', passcode);
+  return `${base}?${params.toString()}`;
+}
+
+export function formatSelfMeetingInvite(opts: {
+  room: CakrawalaMeetingRoom;
+  docTitle?: string;
+}): string {
+  const shareUrl = buildSelfMeetingShareUrl(opts.room.code, opts.room.passcode);
+  return [
+    `Undangan Video Meeting — ${opts.room.title}`,
+    opts.docTitle ? `Dokumen / Slide: ${opts.docTitle}` : '',
+    `Kode Ruang: ${opts.room.code}`,
+    `Passcode: ${opts.room.passcode}`,
+    `Link Langsung: ${shareUrl}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+export function loadSavedMeetingRooms(): CakrawalaMeetingRoom[] {
   try {
-    const raw = localStorage.getItem(ZOOM_ROOMS_STORAGE);
+    const raw = localStorage.getItem(SELF_MEET_STORAGE);
     if (!raw) return [];
-    const parsed = JSON.parse(raw) as ZoomSavedRoom[];
+    const parsed = JSON.parse(raw) as CakrawalaMeetingRoom[];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
   }
 }
 
-export function saveZoomRooms(rooms: ZoomSavedRoom[]): void {
+export function saveMeetingRooms(rooms: CakrawalaMeetingRoom[]): void {
   try {
-    localStorage.setItem(ZOOM_ROOMS_STORAGE, JSON.stringify(rooms.slice(0, 12)));
+    localStorage.setItem(SELF_MEET_STORAGE, JSON.stringify(rooms.slice(0, 12)));
   } catch {
     // ignore storage errors
   }

@@ -1,31 +1,24 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
   ExternalLink,
-  KeyRound,
   Loader2,
   Maximize2,
   Minimize2,
   Music2,
   Search,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import {
   CURATED_SPOTIFY_CHANNELS,
+  SPOTIFY_MOOD_CATEGORIES,
+  type SpotifyMoodCategory,
   type SpotifyTrackItem,
   fetchSpotifyOembedMeta,
-  getStoredSpotifyClientId,
-  getStoredSpotifyToken,
   loadSavedSpotifyLibrary,
   parseSpotifyResourceUrl,
   saveSpotifyLibrary,
-  searchSpotifyCatalog,
-  setStoredSpotifyClientId,
-  setStoredSpotifyToken,
-  startSpotifyPkceLogin,
-  tryCompleteSpotifyPkceCallback,
 } from '../utils/spotifyIntegration';
 
 interface SpotifyMusicWidgetProps {
@@ -54,31 +47,17 @@ export const SpotifyMusicWidget: React.FC<SpotifyMusicWidgetProps> = ({
     () => loadSavedSpotifyLibrary()[0] || CURATED_SPOTIFY_CHANNELS[0]
   );
   const [queryOrUrl, setQueryOrUrl] = useState('');
+  const [activeCategory, setActiveCategory] = useState<SpotifyMoodCategory>('Semua');
   const [loadingFetch, setLoadingFetch] = useState(false);
-  const [searchResults, setSearchResults] = useState<SpotifyTrackItem[] | null>(null);
-  const [searchStatusNote, setSearchStatusNote] = useState<string | null>(null);
-
-  const [authPanelOpen, setAuthPanelOpen] = useState(false);
-  const [clientIdDraft, setClientIdDraft] = useState(getStoredSpotifyClientId);
-  const [tokenDraft, setTokenDraft] = useState(getStoredSpotifyToken);
+  const [statusNote, setStatusNote] = useState<string | null>(null);
   const [showList, setShowList] = useState(true);
 
-  // Complete PKCE callback automatically if user returned from Spotify login.
-  useEffect(() => {
-    void tryCompleteSpotifyPkceCallback().then((ok) => {
-      if (ok) {
-        setTokenDraft(getStoredSpotifyToken());
-        notify('Spotify Web API berhasil terhubung!');
-      }
-    });
-  }, [notify]);
-
-  // Hydrate cover art & real titles from Spotify public oEmbed endpoint when widget opens.
+  // Hydrate cover art & real titles directly from Spotify's public no-key oEmbed endpoint.
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
     const hydrateMissing = async () => {
-      const candidates = library.filter((item) => !item.thumbnailUrl).slice(0, 5);
+      const candidates = library.filter((item) => !item.thumbnailUrl).slice(0, 6);
       if (candidates.length === 0) return;
       const updated = [...library];
       let changed = false;
@@ -123,49 +102,38 @@ export const SpotifyMusicWidget: React.FC<SpotifyMusicWidgetProps> = ({
     async (e: React.FormEvent) => {
       e.preventDefault();
       const raw = queryOrUrl.trim();
-      if (!raw) {
-        setSearchResults(null);
-        setSearchStatusNote(null);
-        return;
-      }
+      setStatusNote(null);
+      if (!raw) return;
 
-      setLoadingFetch(true);
-      setSearchStatusNote(null);
-
-      try {
-        // 1) Direct Spotify URL or URI -> fetch directly from official open.spotify.com/oembed!
-        if (parseSpotifyResourceUrl(raw)) {
+      if (parseSpotifyResourceUrl(raw)) {
+        setLoadingFetch(true);
+        try {
           const item = await fetchSpotifyOembedMeta(raw);
           if (item) {
             addAndPlayItem(item);
             setQueryOrUrl('');
-            setSearchResults(null);
             notify(`Mengambil dari Spotify: ${item.title}`);
           } else {
-            setSearchStatusNote('Link Spotify tidak valid. Contoh: https://open.spotify.com/track/...');
+            setStatusNote('Link Spotify belum sesuai. Contoh: https://open.spotify.com/track/...');
           }
-          return;
+        } finally {
+          setLoadingFetch(false);
         }
+        return;
+      }
 
-        // 2) Keyword Search -> query api.spotify.com/v1/search when Token is set.
-        const apiRes = await searchSpotifyCatalog(raw);
-        if (!apiRes.needsAuth && apiRes.items.length > 0) {
-          setSearchResults(apiRes.items);
-          return;
-        }
-
-        const localMatches = library.filter(
-          (it) =>
-            it.title.toLowerCase().includes(raw.toLowerCase()) ||
-            (it.subtitle || '').toLowerCase().includes(raw.toLowerCase())
-        );
-        setSearchResults(localMatches);
-        setSearchStatusNote(
-          apiRes.error ||
-            'Untuk mencari seluruh katalog Spotify via API, hubungkan Spotify Client ID/Token (ikon kunci) atau tempel langsung link open.spotify.com.'
-        );
-      } finally {
-        setLoadingFetch(false);
+      // When typing keywords without URL, filter locally immediately and play top match if unique.
+      const q = raw.toLowerCase();
+      const matches = library.filter(
+        (it) =>
+          it.title.toLowerCase().includes(q) ||
+          (it.subtitle || '').toLowerCase().includes(q) ||
+          (it.category || '').toLowerCase().includes(q)
+      );
+      if (matches.length === 0) {
+        setStatusNote('Tidak ada di daftar lokal — cari di Spotify Web lalu tempel link lagunya.');
+      } else {
+        setShowList(true);
       }
     },
     [queryOrUrl, addAndPlayItem, library, notify]
@@ -186,9 +154,20 @@ export const SpotifyMusicWidget: React.FC<SpotifyMusicWidgetProps> = ({
     [activeTrack]
   );
 
-  if (!isOpen) return null;
+  const filteredList = useMemo(() => {
+    const q = parseSpotifyResourceUrl(queryOrUrl) ? '' : queryOrUrl.trim().toLowerCase();
+    return library.filter((item) => {
+      const catOk = activeCategory === 'Semua' || item.category === activeCategory;
+      const textOk =
+        !q ||
+        item.title.toLowerCase().includes(q) ||
+        (item.subtitle || '').toLowerCase().includes(q) ||
+        (item.category || '').toLowerCase().includes(q);
+      return catOk && textOk;
+    });
+  }, [library, activeCategory, queryOrUrl]);
 
-  const displayList = searchResults !== null ? searchResults : library;
+  if (!isOpen) return null;
 
   return (
     <div
@@ -209,33 +188,18 @@ export const SpotifyMusicWidget: React.FC<SpotifyMusicWidgetProps> = ({
             </div>
             {!minimized && (
               <div className="truncate text-[10px] text-emerald-300/90">
-                Diambil dari Spotify · Siap untuk Fokus & Play
+                Langsung dari Spotify · Tanpa API Key
               </div>
             )}
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {!minimized && (
-            <button
-              type="button"
-              data-testid="spotify-auth-toggle"
-              onClick={() => setAuthPanelOpen((v) => !v)}
-              title="Sambungkan Spotify Client ID / Token Pencarian"
-              className={`rounded p-1 transition-colors ${
-                authPanelOpen
-                  ? 'bg-emerald-500/25 text-emerald-300'
-                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <KeyRound className="h-3.5 w-3.5" />
-            </button>
-          )}
           <button
             type="button"
             data-testid="spotify-minimize-btn"
             onClick={onToggleMinimize}
-            title={minimized ? 'Buka penuh Spotify Mini-Player' : 'Perkecil ke mini-bar'}
+            title={minimized ? 'Buka penuh Spotify Player' : 'Perkecil ke mini-bar'}
             className="rounded p-1 text-slate-300 hover:bg-white/10 hover:text-white"
           >
             {minimized ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
@@ -252,73 +216,21 @@ export const SpotifyMusicWidget: React.FC<SpotifyMusicWidgetProps> = ({
         </div>
       </div>
 
-      {/* Optional Spotify API Auth / PKCE Login Drawer */}
-      {!minimized && authPanelOpen && (
-        <div className="space-y-2 border-b border-white/10 bg-slate-900/95 px-3 py-2.5 text-xs">
-          <div className="flex items-center justify-between text-[10.5px] font-medium text-emerald-300">
-            <span className="inline-flex items-center gap-1">
-              <Sparkles className="h-3 w-3" /> Spotify Web API Pencarian Lagu
-            </span>
-            <span className="text-[10px] text-slate-400">Opsional</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <input
-              type="text"
-              value={clientIdDraft}
-              onChange={(e) => {
-                setClientIdDraft(e.target.value);
-                setStoredSpotifyClientId(e.target.value);
-              }}
-              placeholder="Spotify App Client ID (PKCE)"
-              className="min-w-0 flex-1 rounded border border-white/15 bg-slate-950 px-2 py-1 text-[11px] text-white outline-none focus:border-emerald-400"
-            />
-            <button
-              type="button"
-              disabled={!clientIdDraft.trim()}
-              onClick={() => void startSpotifyPkceLogin(clientIdDraft)}
-              className="shrink-0 rounded bg-emerald-500 px-2 py-1 text-[10.5px] font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-40"
-            >
-              Login
-            </button>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <input
-              type="password"
-              value={tokenDraft}
-              onChange={(e) => setTokenDraft(e.target.value)}
-              placeholder="Atau tempel Bearer Token Spotify..."
-              className="min-w-0 flex-1 rounded border border-white/15 bg-slate-950 px-2 py-1 text-[11px] text-white outline-none focus:border-emerald-400"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setStoredSpotifyToken(tokenDraft);
-                setAuthPanelOpen(false);
-                notify('Token Spotify disimpan');
-              }}
-              className="shrink-0 rounded bg-white/15 px-2 py-1 text-[10.5px] font-medium text-white hover:bg-white/25"
-            >
-              Simpan
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Paste Spotify URL / Search Bar */}
+      {/* Paste Spotify URL / Filter Bar + Mood Chips */}
       {!minimized && (
-        <form
-          onSubmit={handleSubmitInput}
-          className="border-b border-white/10 bg-white/[0.03] px-3 py-2"
-        >
-          <div className="flex items-center gap-1.5">
+        <div className="space-y-2 border-b border-white/10 bg-white/[0.03] px-3 py-2">
+          <form onSubmit={handleSubmitInput} className="flex items-center gap-1.5">
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 data-testid="spotify-url-input"
                 value={queryOrUrl}
-                onChange={(e) => setQueryOrUrl(e.target.value)}
-                placeholder="Tempel link open.spotify.com atau cari..."
+                onChange={(e) => {
+                  setQueryOrUrl(e.target.value);
+                  setStatusNote(null);
+                }}
+                placeholder="Tempel link Spotify atau filter..."
                 className="w-full rounded-md border border-white/15 bg-slate-900 py-1 pr-2 pl-6 text-[11px] text-white placeholder:text-slate-500 outline-none focus:border-emerald-400"
               />
             </div>
@@ -330,24 +242,42 @@ export const SpotifyMusicWidget: React.FC<SpotifyMusicWidgetProps> = ({
             >
               {loadingFetch ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Ambil'}
             </button>
+          </form>
+
+          <div className="flex flex-wrap items-center gap-1">
+            {SPOTIFY_MOOD_CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setActiveCategory(cat)}
+                className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                  activeCategory === cat
+                    ? 'bg-emerald-500 text-slate-950'
+                    : 'bg-white/10 text-slate-300 hover:bg-white/15'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
           </div>
-          {searchStatusNote && (
-            <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] leading-snug text-amber-300/90">
-              <span>{searchStatusNote}</span>
+
+          {statusNote && (
+            <div className="flex items-center justify-between gap-2 text-[10px] leading-snug text-amber-300/90">
+              <span>{statusNote}</span>
               <a
                 href={`https://open.spotify.com/search/${encodeURIComponent(queryOrUrl.trim())}`}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex shrink-0 items-center gap-0.5 font-medium text-emerald-300 underline"
               >
-                Spotify Web <ExternalLink className="h-2.5 w-2.5" />
+                Cari di Spotify <ExternalLink className="h-2.5 w-2.5" />
               </a>
             </div>
           )}
-        </form>
+        </div>
       )}
 
-      {/* Official Spotify Embed Player (kept mounted even when minimized so playback never drops!) */}
+      {/* Official Spotify Embed Player (kept mounted when minimized so playback never drops) */}
       <div
         className={
           minimized
@@ -389,9 +319,7 @@ export const SpotifyMusicWidget: React.FC<SpotifyMusicWidgetProps> = ({
           >
             <span className="inline-flex items-center gap-1.5">
               <Music2 className="h-3 w-3 text-emerald-400" />
-              {searchResults !== null
-                ? `Hasil Pencarian (${searchResults.length})`
-                : `Daftar Putar Spotify (${library.length})`}
+              Playlist & Lagu Spotify ({filteredList.length})
             </span>
             <ChevronDown
               className={`h-3.5 w-3.5 transition-transform ${showList ? 'rotate-180' : ''}`}
@@ -401,14 +329,14 @@ export const SpotifyMusicWidget: React.FC<SpotifyMusicWidgetProps> = ({
           {showList && (
             <div
               data-testid="spotify-library-list"
-              className="max-h-40 space-y-1 overflow-y-auto px-2 pb-2"
+              className="max-h-36 space-y-1 overflow-y-auto px-2 pb-2"
             >
-              {displayList.length === 0 ? (
+              {filteredList.length === 0 ? (
                 <div className="py-3 text-center text-[11px] text-slate-500">
-                  Tidak ada hasil cocok. Tempel link Spotify di atas untuk memutar lagu apa saja.
+                  Tidak ada yang cocok — tempel link lagu Spotify di kolom atas lalu klik Ambil.
                 </div>
               ) : (
-                displayList.map((item) => {
+                filteredList.map((item) => {
                   const isActive = item.id === activeTrack.id && item.type === activeTrack.type;
                   return (
                     <div
@@ -445,7 +373,7 @@ export const SpotifyMusicWidget: React.FC<SpotifyMusicWidgetProps> = ({
                           </div>
                         </div>
                       </button>
-                      {library.length > 1 && item.source !== 'api' && (
+                      {library.length > 1 && (
                         <button
                           type="button"
                           onClick={() => handleRemoveFromLibrary(item.id, item.type)}

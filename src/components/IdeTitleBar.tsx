@@ -9,12 +9,10 @@ import {
   Globe,
   MessageSquare,
   Moon,
-  Music2,
   Search,
   Star,
   Sun,
   UserPlus,
-  Video,
 } from 'lucide-react';
 import type { DocumentRecord, EditorMode } from '../types/document';
 
@@ -111,10 +109,6 @@ interface IdeTitleBarProps {
   onGoBack: () => void;
   onGoForward: () => void;
   sharedSessionBanner?: { active: boolean; onSaveCopy: () => void };
-  spotifyActive?: boolean;
-  zoomPipActive?: boolean;
-  onToggleSpotify?: () => void;
-  onOpenZoom?: () => void;
   actions: HeaderActionHandlers;
 }
 
@@ -152,10 +146,6 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
   onGoBack,
   onGoForward,
   sharedSessionBanner,
-  spotifyActive = false,
-  zoomPipActive = false,
-  onToggleSpotify,
-  onOpenZoom,
   actions,
 }) => {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -899,36 +889,6 @@ export const IdeTitleBar: React.FC<IdeTitleBarProps> = ({
                 <Moon className="h-3.5 w-3.5" />
               )}
             </button>
-
-            {onToggleSpotify && (
-              <button
-                type="button"
-                data-testid="topbar-spotify-btn"
-                onClick={onToggleSpotify}
-                title="Musik Spotify (Mini-Player)"
-                className={iconBtnCls(spotifyActive)}
-              >
-                <Music2 className={`h-3.5 w-3.5 ${spotifyActive ? 'text-emerald-400' : ''}`} />
-                {spotifyActive && (
-                  <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                )}
-              </button>
-            )}
-
-            {onOpenZoom && (
-              <button
-                type="button"
-                data-testid="topbar-zoom-btn"
-                onClick={onOpenZoom}
-                title="Zoom Meeting & Kamera Presentasi"
-                className={iconBtnCls(zoomPipActive)}
-              >
-                <Video className={`h-3.5 w-3.5 ${zoomPipActive ? 'text-[#2D8CFF]' : ''}`} />
-                {zoomPipActive && (
-                  <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-[#2D8CFF]" />
-                )}
-              </button>
-            )}
 
             <div className="mx-0.5 h-3.5 w-px bg-[var(--ide-border)]" />
 

@@ -5,10 +5,12 @@ import {
   FileSpreadsheet,
   FileText,
   Hash,
+  Music2,
   Presentation,
   ScanLine,
   Search,
   Terminal,
+  Video,
   X,
 } from 'lucide-react';
 import type { DocumentKind, DocumentRecord, HeadingOutlineItem } from '../types/document';
@@ -32,14 +34,18 @@ interface CommandPaletteProps {
   outline: HeadingOutlineItem[];
   onCreateFormat: (kind: DocumentKind) => void;
   onOpenScanner?: () => void;
+  onOpenZoom?: () => void;
+  onOpenSpotify?: () => void;
   onOpenDoc: (id: string) => void;
   onJumpToHeading: (pos: number) => void;
   onClose: () => void;
 }
 
+type ToolOptionKind = DocumentKind | 'scan' | 'zoom' | 'spotify';
+
 interface FormatCreateOption {
   id: string;
-  kind: DocumentKind | 'scan';
+  kind: ToolOptionKind;
   label: string;
   meta: string;
   badge: string;
@@ -78,6 +84,22 @@ const FORMAT_OPTIONS: FormatCreateOption[] = [
     meta: 'Pindai dokumen fisik menggunakan alat scanner atau kamera perangkat',
     badge: 'SCANNER',
     keywords: 'scan scanner pindai kamera wia foto dokumen fisik',
+  },
+  {
+    id: 'palette-tool-zoom',
+    kind: 'zoom',
+    label: 'Zoom Meeting (Video Rapat)',
+    meta: 'Buat ruang video call sendiri, kamera PiP, rekam & bagikan layar',
+    badge: 'MEETING',
+    keywords: 'zoom meeting call video rapat kamera share screen p2p',
+  },
+  {
+    id: 'palette-tool-spotify',
+    kind: 'spotify',
+    label: 'Musik Spotify',
+    meta: 'Putar playlist & lagu langsung dari Spotify tanpa API key',
+    badge: 'MUSIC',
+    keywords: 'spotify music lagu musik audio playlist fokus',
   },
 ];
 
@@ -118,6 +140,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   outline,
   onCreateFormat,
   onOpenScanner,
+  onOpenZoom,
+  onOpenSpotify,
   onOpenDoc,
   onJumpToHeading,
   onClose,
@@ -228,6 +252,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     window.setTimeout(() => {
       if (entry.kind === 'create') {
         if (entry.opt.kind === 'scan') onOpenScanner?.();
+        else if (entry.opt.kind === 'zoom') onOpenZoom?.();
+        else if (entry.opt.kind === 'spotify') onOpenSpotify?.();
         else onCreateFormat(entry.opt.kind);
       } else if (entry.kind === 'doc') onOpenDoc(entry.docId);
       else if (entry.kind === 'heading') onJumpToHeading(entry.pos);
@@ -235,8 +261,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     }, 10);
   };
 
-  const renderFormatIcon = (kind?: DocumentKind | 'scan', isCreate = false) => {
+  const renderFormatIcon = (kind?: ToolOptionKind, isCreate = false) => {
     if (kind === 'scan') return <ScanLine className="h-3.5 w-3.5 shrink-0 text-sky-400" />;
+    if (kind === 'zoom') return <Video className="h-3.5 w-3.5 shrink-0 text-[#2D8CFF]" />;
+    if (kind === 'spotify') return <Music2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />;
     if (kind === 'presentation') return <Presentation className="h-3.5 w-3.5 shrink-0 text-amber-400" />;
     if (kind === 'spreadsheet') return <FileSpreadsheet className="h-3.5 w-3.5 shrink-0 text-emerald-400" />;
     return isCreate ? (
@@ -252,6 +280,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       <button
         key={entry.id}
         type="button"
+        data-testid={entry.kind === 'create' ? entry.id : undefined}
         onMouseEnter={() => setSelectedIndex(idx)}
         onClick={() => execute(entry)}
         className={`flex w-full items-center justify-between px-3 py-2 text-left transition ${
@@ -461,7 +490,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           </button>
         </div>
 
-        <div className="max-h-[420px] overflow-y-auto">
+        <div className="max-h-[490px] overflow-y-auto">
           {entries.length === 0 ? (
             <div className="px-4 py-8 text-center text-[12px] text-[var(--ide-text-muted)]">
               Tidak ditemukan format, file, heading, atau perintah yang cocok.

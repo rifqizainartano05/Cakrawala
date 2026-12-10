@@ -342,9 +342,19 @@ export function App() {
   const [spotifyMinimized, setSpotifyMinimized] = useState(false);
   const [zoomModalOpen, setZoomModalOpen] = useState(false);
   const [zoomPipEnabled, setZoomPipEnabled] = useState(false);
+  const [zoomInitialCode, setZoomInitialCode] = useState<string | null>(null);
 
   useEffect(() => {
     document.title = 'Cakrawala';
+    try {
+      const meetCode = new URLSearchParams(window.location.search).get('meet');
+      if (meetCode && meetCode.trim()) {
+        setZoomInitialCode(meetCode.trim());
+        setZoomModalOpen(true);
+      }
+    } catch {
+      // ignore URL search read errors
+    }
   }, []);
 
   useEffect(() => {
@@ -3978,17 +3988,6 @@ export function App() {
               }
             : undefined
         }
-        spotifyActive={spotifyOpen}
-        zoomPipActive={zoomPipEnabled}
-        onToggleSpotify={() => {
-          if (spotifyOpen && !spotifyMinimized) {
-            setSpotifyOpen(false);
-          } else {
-            setSpotifyOpen(true);
-            setSpotifyMinimized(false);
-          }
-        }}
-        onOpenZoom={() => setZoomModalOpen(true)}
         actions={headerActions}
       />
 
@@ -4830,6 +4829,11 @@ export function App() {
         onOpenDoc={handleSelectDoc}
         onCreateFormat={handleCreateFormat}
         onOpenScanner={() => setScanModalOpen(true)}
+        onOpenZoom={() => setZoomModalOpen(true)}
+        onOpenSpotify={() => {
+          setSpotifyOpen(true);
+          setSpotifyMinimized(false);
+        }}
         onJumpToHeading={handleJumpToPos}
         onClose={() => setCommandPaletteOpen(false)}
       />
@@ -5077,6 +5081,7 @@ export function App() {
         onStartSlidePlayForZoom={() => setSlideshowOpen(true)}
         onClose={() => setZoomModalOpen(false)}
         notify={notify}
+        initialJoinCode={zoomInitialCode}
       />
 
       <SpotifyMusicWidget
