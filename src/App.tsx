@@ -22,6 +22,8 @@ import {
 } from './components/PresentationToolbar';
 import { PresentationSlideshowModal } from './components/PresentationSlideshowModal';
 import { NewBlankChooserModal } from './components/NewBlankChooserModal';
+import { SpotifyMusicWidget } from './components/SpotifyMusicWidget';
+import { ZoomMeetingModal } from './components/ZoomMeetingModal';
 import { SlideDecorLayer, isDarkHexColor } from './components/SlidePreviewRenderer';
 import {
   SlideInteractiveOverlay,
@@ -336,6 +338,10 @@ export function App() {
   const [pendingAiReplaceCurrent, setPendingAiReplaceCurrent] = useState(false);
   const [builderModalMode, setBuilderModalMode] = useState<TemplateBuilderMode>(null);
   const [scanModalOpen, setScanModalOpen] = useState(false);
+  const [spotifyOpen, setSpotifyOpen] = useState(false);
+  const [spotifyMinimized, setSpotifyMinimized] = useState(false);
+  const [zoomModalOpen, setZoomModalOpen] = useState(false);
+  const [zoomPipEnabled, setZoomPipEnabled] = useState(false);
 
   useEffect(() => {
     document.title = 'Cakrawala';
@@ -3005,6 +3011,8 @@ export function App() {
       { id: 'dl-txt', label: 'Download Plain Text (.txt)', category: 'Download', keywords: 'txt text export', disabled: !canDownload || isWelcomeActive || !isDocOrSpec, run: headerActions.onDownloadText },
       { id: 'import', label: 'Open / Import Document (.docx, .md, .html, .txt)', category: 'File', keywords: 'upload open import word docx', run: headerActions.onImportFile },
       { id: 'scan-doc', label: 'Scan Dokumen (Alat Scanner)', category: 'File', keywords: 'scan scanner pindai kamera wia foto dokumen', run: () => setScanModalOpen(true) },
+      { id: 'zoom-meeting', label: 'Zoom Meeting & Kamera Presentasi', category: 'Collaboration', keywords: 'zoom meeting call video rapat share screen kamera', run: () => setZoomModalOpen(true) },
+      { id: 'spotify-music', label: 'Musik Spotify (Mini-Player)', category: 'Tools', keywords: 'spotify music lagu playlist audio play', run: () => { setSpotifyOpen(true); setSpotifyMinimized(false); } },
       { id: 'new-doc', label: 'New Blank Document', category: 'File', keywords: 'create new document', shortcut: 'Ctrl+Alt+N', run: headerActions.onNewBlank },
       { id: 'kop-builder', label: 'Templates: Buat Kop Surat (Bagian Atas)', category: 'Templates', keywords: 'kop surat letterhead logo upload', run: () => setBuilderModalMode('kop') },
       { id: 'surat-builder', label: 'Templates: Buat Surat', category: 'Templates', keywords: 'surat lengkap full kop tanda tangan', run: () => setBuilderModalMode('surat') },
@@ -3970,6 +3978,17 @@ export function App() {
               }
             : undefined
         }
+        spotifyActive={spotifyOpen}
+        zoomPipActive={zoomPipEnabled}
+        onToggleSpotify={() => {
+          if (spotifyOpen && !spotifyMinimized) {
+            setSpotifyOpen(false);
+          } else {
+            setSpotifyOpen(true);
+            setSpotifyMinimized(false);
+          }
+        }}
+        onOpenZoom={() => setZoomModalOpen(true)}
         actions={headerActions}
       />
 
@@ -5034,7 +5053,38 @@ export function App() {
         slideSubtitles={activeDoc.presentationMeta?.slideSubtitles}
         initialSlideIndex={activeSlideIndex}
         onUpdateSlideSubtitles={handleUpdateSlideSubtitles}
+        spotifyOpen={spotifyOpen}
+        onToggleSpotify={() => {
+          if (spotifyOpen && !spotifyMinimized) {
+            setSpotifyOpen(false);
+          } else {
+            setSpotifyOpen(true);
+            setSpotifyMinimized(false);
+          }
+        }}
+        zoomPipEnabled={zoomPipEnabled}
+        onToggleZoomPip={setZoomPipEnabled}
+        onOpenZoomModal={() => setZoomModalOpen(true)}
         onClose={() => setSlideshowOpen(false)}
+      />
+
+      <ZoomMeetingModal
+        isOpen={zoomModalOpen}
+        docTitle={activeDoc.title}
+        isPresentation={activeDoc.docKind === 'presentation'}
+        pipCameraEnabled={zoomPipEnabled}
+        onTogglePipCamera={setZoomPipEnabled}
+        onStartSlidePlayForZoom={() => setSlideshowOpen(true)}
+        onClose={() => setZoomModalOpen(false)}
+        notify={notify}
+      />
+
+      <SpotifyMusicWidget
+        isOpen={spotifyOpen}
+        minimized={spotifyMinimized}
+        onToggleMinimize={() => setSpotifyMinimized((m) => !m)}
+        onClose={() => setSpotifyOpen(false)}
+        notify={notify}
       />
 
       <NewBlankChooserModal

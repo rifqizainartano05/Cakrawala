@@ -53,9 +53,9 @@ function createWindow() {
     }
   });
 
-  // Open external http/https links in default OS browser
+  // Open external web, Zoom desktop, and Spotify desktop protocol links via OS handler.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) {
+    if (/^(https?:|zoommtg:|spotify:)/i.test(url)) {
       shell.openExternal(url);
       return { action: 'deny' };
     }
@@ -84,9 +84,15 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(() => {
-  // Grant microphone capture permissions cleanly for live speech subtitles in Presentation Play mode.
+  // Grant microphone, camera, and screen-capture permissions for live subtitles & Zoom presenter PiP.
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    if (permission === 'media' || permission === 'audioCapture' || permission === 'microphone') {
+    if (
+      permission === 'media' ||
+      permission === 'audioCapture' ||
+      permission === 'microphone' ||
+      permission === 'camera' ||
+      permission === 'display-capture'
+    ) {
       callback(true);
       return;
     }

@@ -10,15 +10,19 @@ import {
   Loader2,
   Mic,
   MicOff,
+  Music2,
   Pause,
+  PictureInPicture2,
   Play,
   RotateCcw,
   Send,
   Sparkles,
   Subtitles,
   Trash2,
+  Video,
   X,
 } from 'lucide-react';
+import { PresenterCameraBubble } from './ZoomMeetingModal';
 import { splitSlidesFromJson } from './PresentationToolbar';
 import {
   SlideDecorLayer,
@@ -51,6 +55,11 @@ interface PresentationSlideshowModalProps {
   slideSubtitles?: SlideSubtitleCue[][];
   initialSlideIndex?: number;
   onUpdateSlideSubtitles?: (slideIndex: number, cues: SlideSubtitleCue[]) => void;
+  spotifyOpen?: boolean;
+  onToggleSpotify?: () => void;
+  zoomPipEnabled?: boolean;
+  onToggleZoomPip?: (next: boolean) => void;
+  onOpenZoomModal?: () => void;
   onClose: () => void;
 }
 
@@ -128,6 +137,11 @@ export const PresentationSlideshowModal: React.FC<PresentationSlideshowModalProp
   slideSubtitles,
   initialSlideIndex = 0,
   onUpdateSlideSubtitles,
+  spotifyOpen = false,
+  onToggleSpotify,
+  zoomPipEnabled = false,
+  onToggleZoomPip,
+  onOpenZoomModal,
   onClose,
 }) => {
   const slides = useMemo(() => splitSlidesFromJson(content), [content]);
@@ -607,6 +621,9 @@ export const PresentationSlideshowModal: React.FC<PresentationSlideshowModalProp
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('[data-testid="zoom-meeting-modal"]')) {
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const isEditingInput = Boolean(
         target &&
@@ -685,7 +702,48 @@ export const PresentationSlideshowModal: React.FC<PresentationSlideshowModalProp
             Slide {slideIdx + 1} / {slides.length}
           </span>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
+          {onToggleSpotify && (
+            <button
+              type="button"
+              data-testid="slideshow-spotify-btn"
+              onClick={onToggleSpotify}
+              title="Musik Spotify"
+              className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                spotifyOpen
+                  ? 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/40'
+                  : 'bg-white/10 text-slate-200 hover:bg-white/20'
+              }`}
+            >
+              <Music2 className="h-3.5 w-3.5" /> Spotify
+            </button>
+          )}
+          {onToggleZoomPip && (
+            <button
+              type="button"
+              data-testid="slideshow-zoom-pip-toggle"
+              onClick={() => onToggleZoomPip(!zoomPipEnabled)}
+              title="Aktifkan/Matikan Kamera PiP untuk Share Zoom"
+              className={`inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors ${
+                zoomPipEnabled
+                  ? 'bg-[#2D8CFF]/30 text-sky-200 ring-1 ring-[#2D8CFF]/50'
+                  : 'bg-white/10 text-slate-200 hover:bg-white/20'
+              }`}
+            >
+              <PictureInPicture2 className="h-3.5 w-3.5" /> Kamera
+            </button>
+          )}
+          {onOpenZoomModal && (
+            <button
+              type="button"
+              data-testid="slideshow-zoom-btn"
+              onClick={onOpenZoomModal}
+              title="Buka Pengaturan & Link Rapat Zoom"
+              className="inline-flex items-center gap-1 rounded bg-[#2D8CFF]/20 px-2 py-1 text-[11px] font-medium text-sky-200 hover:bg-[#2D8CFF]/35"
+            >
+              <Video className="h-3.5 w-3.5" /> Zoom
+            </button>
+          )}
           {activeEffect !== 'none' && (
             <span className="rounded bg-white/10 px-2 py-0.5 font-mono text-[10px] text-slate-200">
               {activeAnimMeta.label}
@@ -705,8 +763,12 @@ export const PresentationSlideshowModal: React.FC<PresentationSlideshowModalProp
       <div className="my-3 flex min-h-0 w-full max-w-[1440px] flex-1 flex-col items-center justify-center gap-5 lg:flex-row">
         <div
           data-testid="slideshow-slide-stage"
-          className="flex h-full min-w-0 flex-1 items-center justify-center"
+          className="relative flex h-full min-w-0 flex-1 items-center justify-center"
         >
+          <PresenterCameraBubble
+            active={Boolean(zoomPipEnabled)}
+            onClose={() => onToggleZoomPip?.(false)}
+          />
           <div
             key={`${slideIdx}-${activeEffect}`}
             style={{
