@@ -341,6 +341,7 @@ export function App() {
   const [spotifyOpen, setSpotifyOpen] = useState(false);
   const [spotifyMinimized, setSpotifyMinimized] = useState(false);
   const [zoomModalOpen, setZoomModalOpen] = useState(false);
+  const [zoomMinimized, setZoomMinimized] = useState(false);
   const [zoomPipEnabled, setZoomPipEnabled] = useState(false);
   const [zoomInitialCode, setZoomInitialCode] = useState<string | null>(null);
 
@@ -350,6 +351,7 @@ export function App() {
       const meetCode = new URLSearchParams(window.location.search).get('meet');
       if (meetCode && meetCode.trim()) {
         setZoomInitialCode(meetCode.trim());
+        setZoomMinimized(false);
         setZoomModalOpen(true);
       }
     } catch {
@@ -3021,7 +3023,7 @@ export function App() {
       { id: 'dl-txt', label: 'Download Plain Text (.txt)', category: 'Download', keywords: 'txt text export', disabled: !canDownload || isWelcomeActive || !isDocOrSpec, run: headerActions.onDownloadText },
       { id: 'import', label: 'Open / Import Document (.docx, .md, .html, .txt)', category: 'File', keywords: 'upload open import word docx', run: headerActions.onImportFile },
       { id: 'scan-doc', label: 'Scan Dokumen (Alat Scanner)', category: 'File', keywords: 'scan scanner pindai kamera wia foto dokumen', run: () => setScanModalOpen(true) },
-      { id: 'zoom-meeting', label: 'Zoom Meeting & Kamera Presentasi', category: 'Collaboration', keywords: 'zoom meeting call video rapat share screen kamera', run: () => setZoomModalOpen(true) },
+      { id: 'zoom-meeting', label: 'Zoom Meeting & Kamera Presentasi', category: 'Collaboration', keywords: 'zoom meeting call video rapat share screen kamera', run: () => { setZoomMinimized(false); setZoomModalOpen(true); } },
       { id: 'spotify-music', label: 'Musik Spotify (Mini-Player)', category: 'Tools', keywords: 'spotify music lagu playlist audio play', run: () => { setSpotifyOpen(true); setSpotifyMinimized(false); } },
       { id: 'new-doc', label: 'New Blank Document', category: 'File', keywords: 'create new document', shortcut: 'Ctrl+Alt+N', run: headerActions.onNewBlank },
       { id: 'kop-builder', label: 'Templates: Buat Kop Surat (Bagian Atas)', category: 'Templates', keywords: 'kop surat letterhead logo upload', run: () => setBuilderModalMode('kop') },
@@ -4829,7 +4831,10 @@ export function App() {
         onOpenDoc={handleSelectDoc}
         onCreateFormat={handleCreateFormat}
         onOpenScanner={() => setScanModalOpen(true)}
-        onOpenZoom={() => setZoomModalOpen(true)}
+        onOpenZoom={() => {
+          setZoomMinimized(false);
+          setZoomModalOpen(true);
+        }}
         onOpenSpotify={() => {
           setSpotifyOpen(true);
           setSpotifyMinimized(false);
@@ -5068,17 +5073,26 @@ export function App() {
         }}
         zoomPipEnabled={zoomPipEnabled}
         onToggleZoomPip={setZoomPipEnabled}
-        onOpenZoomModal={() => setZoomModalOpen(true)}
+        onOpenZoomModal={() => {
+          setZoomMinimized(false);
+          setZoomModalOpen(true);
+        }}
         onClose={() => setSlideshowOpen(false)}
       />
 
       <ZoomMeetingModal
         isOpen={zoomModalOpen}
+        minimized={zoomMinimized}
+        bottomOffsetPx={spotifyOpen && spotifyMinimized ? 194 : 36}
         docTitle={activeDoc.title}
         isPresentation={activeDoc.docKind === 'presentation'}
         pipCameraEnabled={zoomPipEnabled}
+        onToggleMinimize={() => setZoomMinimized((v) => !v)}
         onTogglePipCamera={setZoomPipEnabled}
-        onStartSlidePlayForZoom={() => setSlideshowOpen(true)}
+        onStartSlidePlayForZoom={() => {
+          setZoomMinimized(true);
+          setSlideshowOpen(true);
+        }}
         onClose={() => setZoomModalOpen(false)}
         notify={notify}
         initialJoinCode={zoomInitialCode}
