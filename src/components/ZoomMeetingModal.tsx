@@ -6,17 +6,19 @@ import {
   CameraOff,
   Check,
   Clock,
+  Copy,
   Disc,
+  Link2,
   Maximize2,
   MessageSquare,
   Mic,
   MicOff,
   Minimize2,
   MonitorUp,
-  PictureInPicture2,
   Play,
   Send,
   Square,
+  Trash2,
   UserPlus,
   Users,
   Video,
@@ -25,11 +27,11 @@ import {
 import {
   type CakrawalaMeetingRoom,
   type MeetingChatMessage,
+  buildSelfMeetingShareUrl,
   createCakrawalaMeetingRoom,
   formatMeetingDateLabel,
   formatSelfMeetingInvite,
   loadSavedMeetingRooms,
-  parseSelfMeetingCode,
   saveMeetingRooms,
 } from '../utils/zoomIntegration';
 
@@ -39,16 +41,20 @@ interface ZoomMeetingModalProps {
   bottomOffsetPx?: number;
   docTitle: string;
   isPresentation: boolean;
-  pipCameraEnabled: boolean;
   onToggleMinimize: () => void;
-  onTogglePipCamera: (next: boolean) => void;
   onStartSlidePlayForZoom: () => void;
   onClose: () => void;
   notify: (msg: string) => void;
   initialJoinCode?: string | null;
 }
 
-/** Floating presenter webcam PiP bubble shown inside Slide Play mode when Kamera PiP is enabled. */
+interface InvitedParticipant {
+  id: string;
+  recipient: string;
+  sentAt: string;
+}
+
+/** Floating presenter webcam PiP bubble shown inside Slide Play mode when Kamera is enabled. */
 export const PresenterCameraBubble: React.FC<{ active: boolean; onClose: () => void }> = ({
   active,
   onClose,
@@ -155,15 +161,13 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
   bottomOffsetPx = 36,
   docTitle,
   isPresentation,
-  pipCameraEnabled,
   onToggleMinimize,
-  onTogglePipCamera,
   onStartSlidePlayForZoom,
   onClose,
   notify,
   initialJoinCode,
 }) => {
-  const [savedRooms, setSavedRooms] = useState<CakrawalaMeetingRoom[]>(loadSavedMeetingRooms);
+  const [, setSavedRooms] = useState<CakrawalaMeetingRoom[]>(loadSavedMeetingRooms);
   const [activeRoom, setActiveRoom] = useState<CakrawalaMeetingRoom>(() => {
     const existing = loadSavedMeetingRooms();
     if (initialJoinCode) {
@@ -181,9 +185,13 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
   const [activityDate, setActivityDate] = useState(getTodayIsoDate);
   const [activityTime, setActivityTime] = useState(getCurrentTimeHm);
 
-  const [joinCodeInput, setJoinCodeInput] = useState('');
+  // Invite participants popup state
+  const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  const [inviteInput, setInviteInput] = useState('');
+  const [invitedList, setInvitedList] = useState<InvitedParticipant[]>([]);
+  const [copiedMode, setCopiedMode] = useState<'link' | 'full' | null>(null);
+
   const [elapsedSec, setElapsedSec] = useState(0);
-  const [copiedInvite, setCopiedInvite] = useState(false);
 
   // Built-in media streams
   const [camActive, setCamActive] = useState(false);
@@ -237,6 +245,10 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
   // Reset to setup popup whenever Zoom is newly opened (unless joining via URL ?meet= code).
   useEffect(() => {
     if (isOpen && !prevOpenRef.current) {
+      setInviteModalOpen(false);
+      setInviteInput('');
+      setInvitedList([]);
+      setCopiedMode(null);
       if (initialJoinCode) {
         setPhase('meeting');
       } else {
@@ -282,18 +294,22 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
     };
   }, [isOpen, phase, stopAllStreams]);
 
-  // Escape closes setup popup OR fullscreen meeting (never steals Esc while minimized).
+  // Escape closes Invite modal first, else closes setup popup or fullscreen meeting (never when minimized).
   useEffect(() => {
-    if (!isOpen || (phase === 'meeting' && minimized)) return;
+    if (!isOpen || (phase === 'meeting' && minimized && !inviteModalOpen)) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        if (inviteModalOpen) {
+          setInviteModalOpen(false);
+          return;
+        }
         onClose();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, phase, minimized, onClose]);
+  }, [isOpen, phase, minimized, inviteModalOpen, onClose]);
 
   // Same-browser BroadcastChannel live chat & presence sync.
   useEffect(() => {
@@ -337,35 +353,13 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
         return next;
       });
       setChatMessages([]);
+      setInvitedList([]);
       setElapsedSec(0);
       setMediaNote(null);
       setPhase('meeting');
-      notify(`Rapat "${created.title}" dimulai (${created.code})`);
+      notify(`Rapat "${created.title}" dimulai`);
     },
     [activityName, activityDate, activityTime, notify]
-  );
-
-  const handleJoinRoomByCode = useCallback(
-    (e: React.FormEvent) => {
-      e.preventDefault();
-      const parsedCode = parseSelfMeetingCode(joinCodeInput);
-      if (!parsedCode) {
-        setMediaNote('Masukkan kode ruang rapat yang valid (contoh: CKW-123-456).');
-        return;
-      }
-      const existing = savedRooms.find((r) => r.code === parsedCode);
-      const room = existing || createCakrawalaMeetingRoom(`Rapat ${parsedCode}`, parsedCode);
-      setActiveRoom(room);
-      if (!existing) {
-        const next = [room, ...savedRooms];
-        setSavedRooms(next);
-        saveMeetingRooms(next);
-      }
-      setJoinCodeInput('');
-      setMediaNote(null);
-      notify(`Bergabung ke ruang rapat ${room.code}`);
-    },
-    [joinCodeInput, savedRooms, notify]
   );
 
   const toggleCamera = useCallback(async () => {
@@ -475,12 +469,12 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
       a.download = `Rekaman-${activeRoom.code}.webm`;
       a.click();
       URL.revokeObjectURL(url);
-      notify(`Rekaman rapat ${activeRoom.code}.webm disimpan`);
+      notify(`Rekaman rapat "${activeRoom.title}" disimpan`);
     };
     rec.start();
     setIsRecording(true);
     setMediaNote(null);
-  }, [isRecording, activeRoom.code, notify]);
+  }, [isRecording, activeRoom.code, activeRoom.title, notify]);
 
   const handleSendChat = useCallback(
     (e: React.FormEvent) => {
@@ -496,20 +490,45 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
       setChatMessages((prev) => [...prev, msg]);
       channelRef.current?.postMessage({
         kind: 'chat',
-        payload: { ...msg, sender: `Peserta (${activeRoom.code})` },
+        payload: { ...msg, sender: 'Peserta' },
       });
       setChatInput('');
     },
-    [chatInput, elapsedSec, activeRoom.code]
+    [chatInput, elapsedSec]
   );
 
-  const handleInvite = useCallback(() => {
-    const text = formatSelfMeetingInvite({ room: activeRoom, docTitle });
-    void navigator.clipboard?.writeText(text);
-    setCopiedInvite(true);
-    window.setTimeout(() => setCopiedInvite(false), 1800);
-    notify('Tautan Invite & detail jadwal rapat disalin ke clipboard');
-  }, [activeRoom, docTitle, notify]);
+  const handleSendInviteParticipant = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      const recipient = inviteInput.trim();
+      if (!recipient) return;
+      const item: InvitedParticipant = {
+        id: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        recipient,
+        sentAt: new Date().toLocaleTimeString('id-ID', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      };
+      setInvitedList((prev) => [item, ...prev]);
+      setInviteInput('');
+      notify(`Undangan rapat dikirim ke ${recipient}`);
+    },
+    [inviteInput, notify]
+  );
+
+  const handleCopyInviteText = useCallback(
+    (mode: 'link' | 'full') => {
+      const shareUrl = buildSelfMeetingShareUrl(activeRoom.code, activeRoom.passcode);
+      const payload =
+        mode === 'link' ? shareUrl : formatSelfMeetingInvite({ room: activeRoom, docTitle });
+      void navigator.clipboard?.writeText(payload);
+      setCopiedMode(mode);
+      window.setTimeout(() => setCopiedMode(null), 1800);
+      notify(mode === 'link' ? 'Link rapat disalin ke clipboard' : 'Detail undangan lengkap disalin');
+    },
+    [activeRoom, docTitle, notify]
+  );
 
   if (!isOpen) return null;
 
@@ -640,6 +659,7 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
   ]
     .filter(Boolean)
     .join(' · ');
+  const shareUrl = buildSelfMeetingShareUrl(activeRoom.code, activeRoom.passcode);
 
   // Minimized Mode: Compact Broadcast Card Docked Strictly on the Right Side with Expand + Close Icon
   if (minimized) {
@@ -657,13 +677,10 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
             </span>
             <span className="inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
             <span
-              data-testid="zoom-room-code"
-              className="truncate font-mono text-[11px] font-semibold text-slate-100"
+              data-testid="zoom-room-title"
+              className="truncate text-[11px] font-semibold text-slate-100"
             >
-              {activeRoom.code}
-            </span>
-            <span className="font-mono text-[10px] tabular-nums text-slate-400">
-              {formatClock(elapsedSec)}
+              {activeRoom.title}
             </span>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -703,9 +720,6 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
                 YOU
               </div>
               <p className="truncate text-[11px] font-medium text-slate-200">{activeRoom.title}</p>
-              {scheduleSummary && (
-                <p className="mt-0.5 text-[10px] text-slate-400">{scheduleSummary}</p>
-              )}
             </div>
           )}
         </div>
@@ -755,59 +769,33 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
       data-minimized="false"
       className="no-print fixed inset-0 z-[120] flex flex-col bg-[#0A0B0E] text-slate-100"
     >
-      {/* Top Studio Bar */}
+      {/* Top Studio Bar — Ultra-Clean: Title left, Invite + Minimize + Close right */}
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-[#242834] bg-[#111318] px-5">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#2D8CFF] text-white">
             <Video className="h-4 w-4" />
           </div>
-          <div className="flex min-w-0 items-center gap-2.5">
-            <h2
-              data-testid="zoom-room-title"
-              className="truncate text-xs font-semibold tracking-tight text-white"
-            >
-              {activeRoom.title}
-            </h2>
-            <span className="inline-flex items-center gap-1.5 rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-emerald-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              LIVE · {formatClock(elapsedSec)}
-            </span>
-            <span
-              data-testid="zoom-room-code"
-              className="rounded border border-[#242834] bg-[#181B22] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#60A5FA]"
-            >
-              {activeRoom.code}
-            </span>
-            {scheduleSummary && (
-              <span
-                data-testid="zoom-schedule-badge"
-                className="hidden items-center gap-1.5 rounded border border-[#242834] bg-[#181B22] px-2 py-0.5 text-[10.5px] text-slate-300 md:inline-flex"
-              >
-                <Calendar className="h-3 w-3 text-[#60A5FA]" />
-                <span>{scheduleSummary}</span>
-              </span>
-            )}
-            <span className="hidden font-mono text-[10.5px] text-slate-400 xl:inline">
-              Passcode: {activeRoom.passcode}
-            </span>
-          </div>
+          <h2
+            data-testid="zoom-room-title"
+            className="truncate text-xs font-semibold tracking-tight text-white"
+          >
+            {activeRoom.title}
+          </h2>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             data-testid="zoom-copy-invite-btn"
-            onClick={handleInvite}
+            onClick={() => setInviteModalOpen(true)}
             className="inline-flex h-7 items-center gap-1.5 rounded bg-[#2D8CFF] px-3 text-[11px] font-semibold text-white transition-colors hover:bg-[#1E7CE8]"
           >
-            {copiedInvite ? (
-              <>
-                <Check className="h-3.5 w-3.5" /> Tersalin
-              </>
-            ) : (
-              <>
-                <UserPlus className="h-3.5 w-3.5" /> Invite
-              </>
+            <UserPlus className="h-3.5 w-3.5" />
+            <span>Invite</span>
+            {invitedList.length > 0 && (
+              <span className="rounded bg-white/20 px-1.5 py-0.5 text-[9.5px] tabular-nums">
+                {invitedList.length}
+              </span>
             )}
           </button>
 
@@ -835,7 +823,7 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
         </div>
       </header>
 
-      {/* Main Broadcast Stage + Right Studio Rail */}
+      {/* Main Broadcast Stage + Right Studio Chat Rail */}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* Video Stage & Centered Control Dock */}
         <main className="flex min-h-0 flex-1 flex-col justify-between p-5">
@@ -872,7 +860,7 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
               </div>
             </div>
 
-            {/* Screen Share / Remote Peer Stage Tile */}
+            {/* Screen Share / Participant Stage Tile */}
             <div className="relative flex items-center justify-center overflow-hidden rounded-lg border border-[#242834] bg-[#111318]">
               {screenActive ? (
                 <video
@@ -887,13 +875,11 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
                   <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full border border-[#242834] bg-[#181B22] text-slate-500">
                     <Users className="h-6 w-6" />
                   </div>
-                  <p className="text-sm font-medium text-slate-200">
-                    Panggung Peserta ({activeRoom.code})
-                  </p>
+                  <p className="text-sm font-medium text-slate-200">Panggung Peserta</p>
                   <p className="mt-1 text-xs leading-relaxed text-slate-500">
                     {hasRemotePeer
                       ? 'Peserta terhubung di ruang ini. Mulai bicara atau aktifkan Share Layar.'
-                      : 'Klik tombol Invite di atas untuk membagikan kode ruang dan jadwal rapat ini.'}
+                      : 'Klik tombol Invite di kanan atas untuk mengundang peserta lain.'}
                   </p>
                 </div>
               )}
@@ -913,7 +899,7 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
             </div>
           )}
 
-          {/* Centered Broadcast Control Bar */}
+          {/* Broadcast Control Bar (Kamera PiP Slide removed) */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#242834] bg-[#111318] px-4 py-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -980,20 +966,8 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
               </button>
             </div>
 
-            <div className="flex items-center gap-2">
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[#242834] bg-[#181B22] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#1F232D]">
-                <input
-                  type="checkbox"
-                  data-testid="zoom-pip-toggle"
-                  checked={pipCameraEnabled}
-                  onChange={(e) => onTogglePipCamera(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-[#2D8CFF]"
-                />
-                <PictureInPicture2 className="h-3.5 w-3.5 text-[#60A5FA]" />
-                <span>Kamera PiP Slide</span>
-              </label>
-
-              {isPresentation && (
+            {isPresentation && (
+              <div className="flex items-center">
                 <button
                   type="button"
                   data-testid="zoom-start-play-btn"
@@ -1002,38 +976,15 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
                 >
                   <Play className="h-3.5 w-3.5 fill-current" /> Play Slide
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </main>
 
-        {/* Right Studio Inspector Rail: Join Code & Live Chat (No manual P2P SDP drawer) */}
+        {/* Right Studio Inspector Rail: Clean Live Meeting Chat */}
         <aside className="flex h-72 w-full shrink-0 flex-col border-t border-[#242834] bg-[#111318] lg:h-auto lg:w-[340px] lg:border-t-0 lg:border-l">
-          <form onSubmit={handleJoinRoomByCode} className="border-b border-[#242834] p-3.5">
-            <label className="mb-1.5 block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-              Gabung Ruang Lain
-            </label>
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                data-testid="zoom-join-code-input"
-                value={joinCodeInput}
-                onChange={(e) => setJoinCodeInput(e.target.value)}
-                placeholder="CKW-123-456 atau link..."
-                className="min-w-0 flex-1 rounded border border-[#242834] bg-[#0A0B0E] px-2.5 py-1.5 text-xs text-white placeholder:text-slate-600 outline-none focus:border-[#2D8CFF]"
-              />
-              <button
-                type="submit"
-                data-testid="zoom-join-code-btn"
-                className="rounded border border-[#242834] bg-[#181B22] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#222632]"
-              >
-                Gabung
-              </button>
-            </div>
-          </form>
-
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex items-center gap-2 border-b border-[#242834] px-3.5 py-2 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="flex items-center gap-2 border-b border-[#242834] px-3.5 py-2.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
               <MessageSquare className="h-3.5 w-3.5 text-[#60A5FA]" /> Chat Rapat ({chatMessages.length})
             </div>
             <div
@@ -1082,6 +1033,187 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
           </div>
         </aside>
       </div>
+
+      {/* Invite Participants Pop-up Modal */}
+      {inviteModalOpen && (
+        <div
+          data-testid="zoom-invite-modal"
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px]"
+        >
+          <div className="w-full max-w-[460px] overflow-hidden rounded-xl border border-[#242834] bg-[#111318] text-slate-100 shadow-2xl">
+            <header className="flex items-center justify-between border-b border-[#242834] bg-[#161922] px-5 py-3.5">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#2D8CFF] text-white">
+                  <UserPlus className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold tracking-tight text-white">
+                    Undang Peserta Lainnya
+                  </h3>
+                  <p className="truncate text-[11px] text-slate-400">
+                    {activeRoom.title}
+                    {scheduleSummary ? ` · ${scheduleSummary}` : ''}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="zoom-invite-close-btn"
+                onClick={() => setInviteModalOpen(false)}
+                title="Tutup"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[#242834] bg-[#111318] text-slate-400 transition-colors hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-300"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </header>
+
+            <div className="space-y-4 p-5">
+              {/* Invite by Name or Email */}
+              <form onSubmit={handleSendInviteParticipant} className="space-y-2">
+                <label
+                  htmlFor="zoom-invite-participant"
+                  className="block text-[11px] font-semibold tracking-wide text-slate-300 uppercase"
+                >
+                  Kirim Undangan Langsung
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="zoom-invite-participant"
+                    type="text"
+                    autoFocus
+                    data-testid="zoom-invite-input"
+                    value={inviteInput}
+                    onChange={(e) => setInviteInput(e.target.value)}
+                    placeholder="Nama peserta atau alamat email..."
+                    className="h-9 min-w-0 flex-1 rounded-lg border border-[#242834] bg-[#0A0B0E] px-3 text-xs text-white placeholder:text-slate-600 focus:border-[#2D8CFF] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    data-testid="zoom-invite-send-btn"
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#2D8CFF] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#1E7CE8]"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    <span>Undang</span>
+                  </button>
+                </div>
+              </form>
+
+              {/* Share Link & Access Info */}
+              <div className="rounded-lg border border-[#242834] bg-[#0A0B0E] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-slate-300">
+                    <Link2 className="h-3.5 w-3.5 text-[#60A5FA]" />
+                    Tautan & Akses Ruang
+                  </span>
+                  <span className="font-mono text-[10.5px] text-slate-400">
+                    Kode: <strong className="text-slate-200">{activeRoom.code}</strong> · Sandi:{' '}
+                    <strong className="text-slate-200">{activeRoom.passcode}</strong>
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={shareUrl}
+                    onClick={(e) => (e.target as HTMLInputElement).select()}
+                    className="h-8 min-w-0 flex-1 rounded border border-[#242834] bg-[#111318] px-2.5 font-mono text-[11px] text-slate-300 outline-none"
+                  />
+                  <button
+                    type="button"
+                    data-testid="zoom-invite-copy-link-btn"
+                    onClick={() => handleCopyInviteText('link')}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded border border-[#242834] bg-[#181B22] px-2.5 text-[11px] font-medium text-slate-200 hover:border-slate-500 hover:text-white"
+                  >
+                    {copiedMode === 'link' ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-400" /> Tersalin
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" /> Salin Link
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Invited Participants List */}
+              <div>
+                <div className="mb-2 flex items-center justify-between text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
+                  <span>Peserta Diundang ({invitedList.length})</span>
+                </div>
+                <div
+                  data-testid="zoom-invited-list"
+                  className="max-h-36 space-y-1.5 overflow-y-auto"
+                >
+                  {invitedList.length === 0 ? (
+                    <p className="rounded-lg border border-dashed border-[#242834] py-4 text-center text-[11px] text-slate-500">
+                      Tambahkan nama atau email peserta di atas untuk mengundang.
+                    </p>
+                  ) : (
+                    invitedList.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between rounded-lg border border-[#242834] bg-[#181B22] px-3 py-2 text-xs"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#2D8CFF]/20 text-[10px] font-bold text-[#60A5FA] uppercase">
+                            {item.recipient.slice(0, 1)}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-slate-100">{item.recipient}</p>
+                            <p className="text-[10px] text-slate-400">
+                              Undangan dikirim · {item.sentAt}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setInvitedList((prev) => prev.filter((row) => row.id !== item.id))
+                          }
+                          title="Batalkan undangan"
+                          className="rounded p-1 text-slate-500 hover:bg-rose-500/15 hover:text-rose-300"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <footer className="flex items-center justify-between border-t border-[#242834] bg-[#14171F] px-5 py-3">
+              <button
+                type="button"
+                data-testid="zoom-invite-copy-full-btn"
+                onClick={() => handleCopyInviteText('full')}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#60A5FA] hover:text-white"
+              >
+                {copiedMode === 'full' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-400" /> Info Lengkap Tersalin
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" /> Salin Info Jadwal & Sandi
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                data-testid="zoom-invite-done-btn"
+                onClick={() => setInviteModalOpen(false)}
+                className="rounded-lg border border-[#242834] bg-[#181B22] px-4 py-1.5 text-xs font-medium text-white hover:border-slate-500"
+              >
+                Tutup
+              </button>
+            </footer>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -5086,9 +5086,7 @@ export function App() {
         bottomOffsetPx={spotifyOpen && spotifyMinimized ? 194 : 36}
         docTitle={activeDoc.title}
         isPresentation={activeDoc.docKind === 'presentation'}
-        pipCameraEnabled={zoomPipEnabled}
         onToggleMinimize={() => setZoomMinimized((v) => !v)}
-        onTogglePipCamera={setZoomPipEnabled}
         onStartSlidePlayForZoom={() => {
           setZoomMinimized(true);
           setSlideshowOpen(true);
